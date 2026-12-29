@@ -7,6 +7,7 @@ import {
   RotateCcw,
   Sparkles,
   Plus,
+  CopyPlus,
   Trash2,
   Sliders,
   LayoutGrid,
@@ -28,6 +29,7 @@ interface RightInspectorProps {
   computedSummary: string;
   onUpdateConfig: (patch: Partial<ShopConfig>) => void;
   onSwitchTheme: (theme: ThemeId) => void;
+  onSelectAgent: (agentKey: string) => void;
   onChangeSlotChroma: (
     target: SelectedTarget,
     chromaUuid: string,
@@ -39,6 +41,7 @@ interface RightInspectorProps {
   ) => void;
   onToggleSlotHighlight: (target: SelectedTarget) => void;
   onClearTarget: (target: SelectedTarget) => void;
+  onAddMiniSlot: (slotId: string) => void;
   onAddExtraSectionForTarget: (weaponKey: string, label: string) => void;
 }
 
@@ -49,10 +52,12 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   computedSummary,
   onUpdateConfig,
   onSwitchTheme,
+  onSelectAgent,
   onChangeSlotChroma,
   onUpdateSlotTransform,
   onToggleSlotHighlight,
   onClearTarget,
+  onAddMiniSlot,
   onAddExtraSectionForTarget,
 }) => {
   const qrInputRef = useRef<HTMLInputElement>(null);
@@ -69,6 +74,14 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   if (selectedTarget?.kind === 'main' && selectedTarget.slotId) {
     selectedAssignment = state.slots[selectedTarget.slotId] || null;
     selectedTitle = selectedTarget.slotId.toUpperCase();
+  } else if (
+    selectedTarget?.kind === 'mini' &&
+    selectedTarget.slotId &&
+    selectedTarget.miniIndex !== undefined
+  ) {
+    selectedAssignment =
+      state.miniSlots[selectedTarget.slotId]?.[selectedTarget.miniIndex] || null;
+    selectedTitle = `${selectedTarget.slotId.toUpperCase()} (Ô nhỏ #${selectedTarget.miniIndex + 1})`;
   } else if (
     selectedTarget?.kind === 'extra' &&
     selectedTarget.sectionId !== undefined &&
@@ -249,6 +262,16 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 )}
 
                 <div className="btn-row">
+                  {selectedTarget.kind === 'main' && selectedTarget.slotId && (
+                    <button
+                      type="button"
+                      className="btn-cyan small"
+                      onClick={() => onAddMiniSlot(selectedTarget.slotId!)}
+                      title="Thêm ô skin phụ nhỏ ngay góc ô này"
+                    >
+                      <CopyPlus size={13} /> Add nhỏ
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="btn-secondary small"
@@ -259,7 +282,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                       )
                     }
                   >
-                    <Plus size={13} /> Thêm mục dưới
+                    <Plus size={13} /> Mục dưới
                   </button>
                   <button
                     type="button"
@@ -326,15 +349,54 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
         </div>
 
         {!isGameTheme && (
-          <div className="field-group">
-            <label className="field-label">Dòng trạng thái (góc phải)</label>
-            <textarea
-              rows={2}
-              value={config.statusTitle}
-              onChange={(e) => onUpdateConfig({ statusTitle: e.target.value })}
-              placeholder="ACC DEAD MAIL"
-            />
-          </div>
+          <>
+            {/* Dynamic Agent Color & Portrait Picker */}
+            {catalog && catalog.agentList.length > 0 && (
+              <div className="field-group">
+                <label className="field-label">
+                  Đổi màu khung theo Agent ({catalog.agentList.find((a) => a.key === config.agentKey)?.displayName || 'Raze'})
+                </label>
+                <div className="agent-picker-grid">
+                  {catalog.agentList.map((ag) => {
+                    const isActive = config.agentKey === ag.key;
+                    return (
+                      <button
+                        key={ag.uuid}
+                        type="button"
+                        className={`agent-chip ${isActive ? 'active' : ''}`}
+                        style={
+                          isActive
+                            ? {
+                                borderColor: ag.primaryColor,
+                                boxShadow: `0 0 0 1px ${ag.primaryColor}`,
+                              }
+                            : undefined
+                        }
+                        title={`${ag.displayName} — Đổi màu khung & nhân vật`}
+                        onClick={() => onSelectAgent(ag.key)}
+                      >
+                        <img src={ag.displayIcon} alt={ag.displayName} />
+                        <span
+                          className="agent-color-dot"
+                          style={{ backgroundColor: ag.primaryColor }}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="field-group">
+              <label className="field-label">Dòng trạng thái (góc phải)</label>
+              <textarea
+                rows={2}
+                value={config.statusTitle}
+                onChange={(e) => onUpdateConfig({ statusTitle: e.target.value })}
+                placeholder="ACC DEAD MAIL"
+              />
+            </div>
+          </>
         )}
       </div>
 

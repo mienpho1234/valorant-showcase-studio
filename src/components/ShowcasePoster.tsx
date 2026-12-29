@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   Plus,
+  CopyPlus,
   Shuffle,
   Trash2,
   X,
@@ -13,6 +14,7 @@ import {
   Crosshair,
 } from 'lucide-react';
 import {
+  AgentThemeOption,
   DragPayload,
   ExtraSection,
   ProjectState,
@@ -22,8 +24,9 @@ import {
 } from '../types';
 
 export interface SelectedTarget {
-  kind: 'main' | 'extra';
+  kind: 'main' | 'mini' | 'extra';
   slotId?: string;
+  miniIndex?: number;
   sectionId?: string;
   slotIndex?: number;
 }
@@ -36,6 +39,9 @@ interface ShowcasePosterProps {
   onSelectTarget: (target: SelectedTarget | null) => void;
   onDropMainSlot: (slotId: string, payload: DragPayload) => void;
   onClearMainSlot: (slotId: string) => void;
+  onAddMiniSlot: (slotId: string) => void;
+  onDropMiniSlot: (slotId: string, miniIndex: number, payload: DragPayload) => void;
+  onRemoveMiniSlot: (slotId: string, miniIndex: number) => void;
   onDropExtraSlot: (sectionId: string, slotIndex: number, payload: DragPayload) => void;
   onDropExtraSectionAppend: (sectionId: string, payload: DragPayload) => void;
   onClearExtraSlot: (sectionId: string, slotIndex: number) => void;
@@ -56,38 +62,45 @@ interface ShowcasePosterProps {
 
 const COLUMN_LAYOUT = [
   {
+    colClass: 'col-sidearms',
     groups: [
       {
         enTitle: 'SIDEARMS',
         viTitle: 'SÚNG PHỤ',
+        flexWeight: 6,
         keys: ['classic', 'shorty', 'frenzy', 'ghost', 'bandit', 'sheriff'],
       },
     ],
   },
   {
+    colClass: 'col-smg-shotgun-melee',
     groups: [
-      { enTitle: 'SMGS', viTitle: 'SMG', keys: ['stinger', 'spectre'] },
-      { enTitle: 'SHOTGUNS', viTitle: 'SÚNG SĂN', keys: ['bucky', 'judge'] },
-      { enTitle: 'MELEE', viTitle: 'CẬN CHIẾN', keys: ['melee'] },
+      { enTitle: 'SMGS', viTitle: 'SMG', flexWeight: 2, keys: ['stinger', 'spectre'] },
+      { enTitle: 'SHOTGUNS', viTitle: 'SÚNG SĂN', flexWeight: 2, keys: ['bucky', 'judge'] },
+      { enTitle: 'MELEE', viTitle: 'CẬN CHIẾN', flexWeight: 1.18, keys: ['melee'] },
     ],
   },
   {
+    colClass: 'col-rifles',
     groups: [
       {
         enTitle: 'RIFLES',
         viTitle: 'SÚNG TRƯỜNG',
-        keys: ['bulldog', 'guardian', 'phantom', 'vandal'],
+        flexWeight: 5,
+        keys: ['bulldog', 'guardian', 'warden', 'phantom', 'vandal'],
       },
     ],
   },
   {
+    colClass: 'col-snipers-heavy',
     groups: [
       {
         enTitle: 'SNIPER RIFLES',
         viTitle: 'SÚNG BẮN TỈA',
+        flexWeight: 3,
         keys: ['marshal', 'outlaw', 'operator'],
       },
-      { enTitle: 'MACHINE GUNS', viTitle: 'SÚNG MÁY', keys: ['ares', 'odin'] },
+      { enTitle: 'MACHINE GUNS', viTitle: 'SÚNG MÁY', flexWeight: 2, keys: ['ares', 'odin'] },
     ],
   },
 ];
@@ -109,6 +122,15 @@ function parseDragPayload(e: React.DragEvent): DragPayload | null {
   }
 }
 
+function hexToRgba(hex: string, alpha: number): string {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return `rgba(255, 106, 26, ${alpha})`;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
 export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
   posterRef,
   state,
@@ -117,6 +139,9 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
   onSelectTarget,
   onDropMainSlot,
   onClearMainSlot,
+  onAddMiniSlot,
+  onDropMiniSlot,
+  onRemoveMiniSlot,
   onDropExtraSlot,
   onDropExtraSectionAppend,
   onClearExtraSlot,
@@ -131,17 +156,45 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
   onClearExpression,
   computedSummary,
 }) => {
-  const { config, slots, extraSections, playerCard, expressions } = state;
+  const { config, slots, miniSlots, extraSections, playerCard, expressions } = state;
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   const [showAddWeaponPicker, setShowAddWeaponPicker] = useState(false);
 
   const isGameTheme = config.theme === 'game';
   const showBannerCol = isGameTheme || config.showBannerPanel;
 
+  // Resolve active Agent for dynamic colors & portrait in Shop modes
+  const activeAgent: AgentThemeOption | undefined = catalog?.agentList.find(
+    (a) => a.key === (config.agentKey || (config.theme === 'fade' ? 'fade' : 'raze'))
+  );
+
   const characterUrl =
     config.customCharacterUrl ||
-    (config.theme === 'raze' ? catalog?.agents.raze : catalog?.agents.fade) ||
+    activeAgent?.fullPortrait ||
+    (config.theme === 'fade' ? catalog?.agents.fade : catalog?.agents.raze) ||
     '';
+
+  const dynamicThemeStyle: React.CSSProperties | undefined = !isGameTheme
+    ? ({
+        '--theme-primary': activeAgent?.primaryColor || (config.theme === 'fade' ? '#ff2255' : '#ff6a1a'),
+        '--theme-secondary': activeAgent?.secondaryColor || (config.theme === 'fade' ? '#d91c5c' : '#ff2e4c'),
+        '--theme-bg-tint': activeAgent?.bgTint || (config.theme === 'fade' ? '#160710' : '#1a0e0a'),
+        '--theme-glow': hexToRgba(
+          activeAgent?.primaryColor || (config.theme === 'fade' ? '#ff2255' : '#ff6a1a'),
+          0.45
+        ),
+        '--theme-glow-soft': hexToRgba(
+          activeAgent?.primaryColor || (config.theme === 'fade' ? '#ff2255' : '#ff6a1a'),
+          0.26
+        ),
+        '--theme-border-soft': hexToRgba(
+          activeAgent?.primaryColor || (config.theme === 'fade' ? '#ff2255' : '#ff6a1a'),
+          0.45
+        ),
+        '--frame-border-top': activeAgent?.primaryColor || (config.theme === 'fade' ? '#ff2255' : '#ff7b24'),
+        '--price-border': activeAgent?.primaryColor || (config.theme === 'fade' ? '#ff2255' : '#ff7b24'),
+      } as React.CSSProperties)
+    : undefined;
 
   const handleMainDragStart = (
     e: React.DragEvent,
@@ -175,6 +228,7 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
 
   const renderMainSlot = (weaponKey: string) => {
     const assignment = slots[weaponKey] || null;
+    const minis = miniSlots[weaponKey] || [];
     const isSelected =
       selectedTarget?.kind === 'main' && selectedTarget.slotId === weaponKey;
     const isOver = dragOverId === `main:${weaponKey}`;
@@ -198,6 +252,7 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
           isSelected ? 'selected' : '',
           isOver ? 'drag-over' : '',
           weaponKey === 'melee' ? 'melee-slot' : '',
+          minis.length > 0 ? 'has-minis' : '',
         ]
           .filter(Boolean)
           .join(' ')}
@@ -237,7 +292,7 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
                 {assignment.skinName}
               </span>
             </div>
-            {assignment.tierIcon && (
+            {assignment.tierIcon && minis.length === 0 && (
               <img
                 src={assignment.tierIcon}
                 alt="tier"
@@ -258,7 +313,7 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
             )}
             {config.emptySlotMode === 'random' && (
               <div className="slot-random-overlay" title="Random">
-                <Shuffle size={20} strokeWidth={2.3} />
+                <Shuffle size={19} strokeWidth={2.3} />
               </div>
             )}
             <div className="slot-label-row">
@@ -267,12 +322,103 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
           </>
         )}
 
+        {/* MINI SUB-SLOTS TRAY (bottom-right compact skin boxes like the reference!) */}
+        {minis.length > 0 && (
+          <div
+            className="mini-slots-tray"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {minis.map((mini, mIdx) => {
+              const miniDragKey = `mini:${weaponKey}:${mIdx}`;
+              const isMiniSelected =
+                selectedTarget?.kind === 'mini' &&
+                selectedTarget.slotId === weaponKey &&
+                selectedTarget.miniIndex === mIdx;
+              const isMiniOver = dragOverId === miniDragKey;
+
+              return (
+                <div
+                  key={mIdx}
+                  data-export-hide={!mini ? 'true' : undefined}
+                  className={[
+                    'mini-sub-slot',
+                    mini ? 'filled' : 'empty',
+                    isMiniSelected ? 'selected' : '',
+                    isMiniOver ? 'drag-over' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                  title={
+                    mini
+                      ? `${mini.skinName} (Bấm để đổi màu/xóa)`
+                      : 'Kéo thả skin lẻ vào ô nhỏ này (hoặc bấm để chọn)'
+                  }
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onSelectTarget({ kind: 'mini', slotId: weaponKey, miniIndex: mIdx });
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setDragOverId(miniDragKey);
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverId === miniDragKey) setDragOverId(null);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setDragOverId(null);
+                    const payload = parseDragPayload(e);
+                    if (payload) onDropMiniSlot(weaponKey, mIdx, payload);
+                  }}
+                >
+                  {mini ? (
+                    <img
+                      src={mini.imageUrl}
+                      alt={mini.skinName}
+                      className="mini-sub-img"
+                      crossOrigin="anonymous"
+                    />
+                  ) : (
+                    <span className="mini-sub-plus">+</span>
+                  )}
+
+                  <button
+                    type="button"
+                    className="mini-sub-del"
+                    data-export-hide="true"
+                    title="Xóa ô nhỏ này"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onRemoveMiniSlot(weaponKey, mIdx);
+                    }}
+                  >
+                    <X size={9} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
         {/* Hover Quick Actions (hidden during PNG export) */}
         <div className="slot-hover-actions" data-export-hide="true">
           <button
             type="button"
+            className="slot-mini-btn add-mini"
+            title="Add nhỏ: Thêm ô skin phụ ngay trong góc ô này (gọn ảnh)"
+            onClick={(e) => {
+              e.stopPropagation();
+              onAddMiniSlot(weaponKey);
+            }}
+          >
+            <CopyPlus size={12} />
+          </button>
+          <button
+            type="button"
             className="slot-mini-btn add"
-            title={`Thêm mục skin ${displayLabel} ở bên dưới`}
+            title={`Thêm mục lớn ${displayLabel} ở bên dưới`}
             onClick={(e) => {
               e.stopPropagation();
               onAddExtraSection(weaponKey, displayLabel);
@@ -332,7 +478,6 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
             </span>
           </div>
 
-          {/* Compact inline controls for Rotation, Scale & Height (hidden on PNG export) */}
           <div
             className="extra-strip-controls"
             data-export-hide="true"
@@ -566,8 +711,12 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
 
   return (
     <div className="poster-stage" onClick={() => onSelectTarget(null)}>
-      <div ref={posterRef} className={`poster-root theme-${config.theme}`}>
-        {/* Decorative accents only for Shop themes (Raze / Fade) */}
+      <div
+        ref={posterRef}
+        className={`poster-root theme-${config.theme}`}
+        style={dynamicThemeStyle}
+      >
+        {/* Decorative accents only for Shop themes */}
         {!isGameTheme && (
           <div className="poster-bg-accents" aria-hidden="true">
             <div className="accent-slash slash-top-left" />
@@ -606,7 +755,6 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
           </header>
         ) : (
           <>
-            {/* SHOP HEADER (FatStore) */}
             <header className="poster-header">
               <div className="poster-shop-name">{config.shopName || 'FatStore'}</div>
               <div className="poster-tagline">
@@ -644,13 +792,17 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
 
         {/* Main Content Row */}
         <div className="poster-main-row">
-          {/* Collection Frame */}
+          {/* Exact 5-Column Full-Height Aligned Collection Frame */}
           <div className="collection-frame">
             <div className="collection-columns">
               {COLUMN_LAYOUT.map((col, colIdx) => (
-                <div key={colIdx} className="collection-col">
+                <div key={colIdx} className={`collection-col ${col.colClass}`}>
                   {col.groups.map((group) => (
-                    <div key={group.enTitle} className="weapon-group">
+                    <div
+                      key={group.enTitle}
+                      className="weapon-group"
+                      style={{ flex: group.flexWeight }}
+                    >
                       <div className="weapon-group-title">
                         {isGameTheme ? group.enTitle : group.viTitle}
                       </div>
@@ -665,8 +817,10 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
               {/* Player Card & Expressions Column */}
               {showBannerCol && (
                 <div className="collection-col banner-col">
-                  <div className="weapon-group">
-                    <div className="weapon-group-title">PLAYER CARDS</div>
+                  <div className="weapon-group" style={{ flex: 3.1 }}>
+                    <div className="weapon-group-title">
+                      {isGameTheme ? 'PLAYER CARDS' : 'THẺ NGƯỜI CHƠI'}
+                    </div>
                     <div
                       className={`player-card-slot ${
                         dragOverId === 'player-card' ? 'drag-over' : ''
@@ -714,53 +868,57 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
                     </div>
                   </div>
 
-                  <div className="weapon-group">
-                    <div className="weapon-group-title">EXPRESSIONS</div>
-                    <div className="expressions-wheel">
-                      {expressions.map((sp, i) => {
-                        const key = `expr:${i}`;
-                        return (
-                          <div
-                            key={i}
-                            className={`expr-slot expr-pos-${i} ${
-                              dragOverId === key ? 'drag-over' : ''
-                            }`}
-                            onDragOver={(e) => {
-                              e.preventDefault();
-                              setDragOverId(key);
-                            }}
-                            onDragLeave={() => {
-                              if (dragOverId === key) setDragOverId(null);
-                            }}
-                            onDrop={(e) => {
-                              e.preventDefault();
-                              setDragOverId(null);
-                              const payload = parseDragPayload(e);
-                              if (payload) onDropExpression(i, payload);
-                            }}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (sp) onClearExpression(i);
-                            }}
-                            title={
-                              sp
-                                ? `${sp.displayName} (Bấm để xóa)`
-                                : 'Kéo Spray từ thư viện vào đây'
-                            }
-                          >
-                            {sp ? (
-                              <img
-                                src={sp.imageUrl}
-                                alt={sp.displayName}
-                                crossOrigin="anonymous"
-                              />
-                            ) : (
-                              <span className="expr-dot">+</span>
-                            )}
-                          </div>
-                        );
-                      })}
-                      <div className="expr-center-dot" />
+                  <div className="weapon-group expr-group" style={{ flex: 1.9 }}>
+                    <div className="weapon-group-title">
+                      {isGameTheme ? 'EXPRESSIONS' : 'CẢM XÚC'}
+                    </div>
+                    <div className="expressions-wheel-wrap">
+                      <div className="expressions-wheel">
+                        {expressions.map((sp, i) => {
+                          const key = `expr:${i}`;
+                          return (
+                            <div
+                              key={i}
+                              className={`expr-slot expr-pos-${i} ${
+                                dragOverId === key ? 'drag-over' : ''
+                              }`}
+                              onDragOver={(e) => {
+                                e.preventDefault();
+                                setDragOverId(key);
+                              }}
+                              onDragLeave={() => {
+                                if (dragOverId === key) setDragOverId(null);
+                              }}
+                              onDrop={(e) => {
+                                e.preventDefault();
+                                setDragOverId(null);
+                                const payload = parseDragPayload(e);
+                                if (payload) onDropExpression(i, payload);
+                              }}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (sp) onClearExpression(i);
+                              }}
+                              title={
+                                sp
+                                  ? `${sp.displayName} (Bấm để xóa)`
+                                  : 'Kéo Spray từ thư viện vào đây'
+                              }
+                            >
+                              {sp ? (
+                                <img
+                                  src={sp.imageUrl}
+                                  alt={sp.displayName}
+                                  crossOrigin="anonymous"
+                                />
+                              ) : (
+                                <span className="expr-dot">+</span>
+                              )}
+                            </div>
+                          );
+                        })}
+                        <div className="expr-center-dot" />
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -768,7 +926,7 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
             </div>
           </div>
 
-          {/* Right Brand Sidebar ONLY for Shop themes (Raze / Fade) */}
+          {/* Right Brand Sidebar ONLY for Shop themes */}
           {!isGameTheme && (
             <div className="poster-brand-sidebar">
               <div className="brand-status-title">
@@ -783,7 +941,7 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
                 {characterUrl && (
                   <img
                     src={characterUrl}
-                    alt={config.theme === 'raze' ? 'Raze' : 'Fade'}
+                    alt={activeAgent?.displayName || 'Agent'}
                     className="brand-agent-art"
                     crossOrigin="anonymous"
                   />
@@ -825,7 +983,7 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
           </footer>
         )}
 
-        {/* Extra Skins Showcase Sections (inside poster so exported PNG includes them!) */}
+        {/* Extra Skins Showcase Sections */}
         {extraSections.length > 0 && (
           <div className="poster-extra-wrapper">
             {extraSections.map((sec) => renderExtraSection(sec))}
@@ -833,7 +991,7 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
         )}
       </div>
 
-      {/* Add Extra Weapon Section Button (outside exported poster cleanly) */}
+      {/* Add Extra Weapon Section Button */}
       <div className="stage-bottom-bar" data-export-hide="true">
         <div className="add-section-wrap">
           <button

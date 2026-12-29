@@ -81,6 +81,10 @@ function loadSavedState(): ProjectState {
     return {
       config: { ...initial.config, ...(parsed.config || {}) },
       slots: { ...initial.slots, ...(parsed.slots || {}) },
+      miniSlots:
+        parsed.miniSlots && typeof parsed.miniSlots === 'object'
+          ? parsed.miniSlots
+          : {},
       extraSections: Array.isArray(parsed.extraSections)
         ? parsed.extraSections.map(normalizeExtraSection)
         : [],
@@ -246,6 +250,7 @@ export const App: React.FC = () => {
     };
 
     Object.values(state.slots).forEach(countAssignment);
+    Object.values(state.miniSlots).forEach((arr) => arr.forEach(countAssignment));
     state.extraSections.forEach((sec) => sec.slots.forEach(countAssignment));
 
     const parts = [`${gunCount} SÚNG`, `${meleeCount} DAO`];
@@ -253,7 +258,7 @@ export const App: React.FC = () => {
       parts.push(`${state.config.btpCount} BTP`);
     }
     return parts.join(' - ');
-  }, [state.slots, state.extraSections, state.config.btpCount]);
+  }, [state.slots, state.miniSlots, state.extraSections, state.config.btpCount]);
 
   // Config updates
   const handleUpdateConfig = useCallback(
@@ -287,10 +292,30 @@ export const App: React.FC = () => {
           config: {
             ...prev.config,
             theme,
+            agentKey:
+              theme === 'raze'
+                ? 'raze'
+                : theme === 'fade'
+                  ? 'fade'
+                  : prev.config.agentKey,
             statusTitle: nextStatus,
           },
         };
       });
+    },
+    [commitState]
+  );
+
+  const handleSelectAgent = useCallback(
+    (agentKey: string) => {
+      commitState((prev) => ({
+        ...prev,
+        config: {
+          ...prev.config,
+          agentKey,
+          customCharacterUrl: '',
+        },
+      }));
     },
     [commitState]
   );
@@ -346,6 +371,68 @@ export const App: React.FC = () => {
         ...prev,
         slots: { ...prev.slots, [slotId]: null },
       }));
+    },
+    [commitState]
+  );
+
+  // Mini sub-slots (add nhỏ inside a main weapon slot)
+  const handleAddMiniSlot = useCallback(
+    (slotId: string) => {
+      let nextIdx = 0;
+      commitState((prev) => {
+        const cur = prev.miniSlots[slotId] || [];
+        if (cur.length >= 4) {
+          showToast('Tối đa 4 ô nhỏ trong 1 khung súng');
+          return prev;
+        }
+        nextIdx = cur.length;
+        return {
+          ...prev,
+          miniSlots: {
+            ...prev.miniSlots,
+            [slotId]: [...cur, null],
+          },
+        };
+      });
+      setSelectedTarget({ kind: 'mini', slotId, miniIndex: nextIdx });
+      setActiveWeaponTab(slotId);
+    },
+    [commitState, showToast]
+  );
+
+  const handleDropMiniSlot = useCallback(
+    (slotId: string, miniIndex: number, payload: DragPayload) => {
+      if (payload.type !== 'skin') return;
+      const assignment = skinToAssignment(payload.skin);
+      commitState((prev) => {
+        const cur = [...(prev.miniSlots[slotId] || [])];
+        cur[miniIndex] = assignment;
+        return {
+          ...prev,
+          miniSlots: { ...prev.miniSlots, [slotId]: cur },
+        };
+      });
+      setSelectedTarget({ kind: 'mini', slotId, miniIndex });
+    },
+    [commitState]
+  );
+
+  const handleRemoveMiniSlot = useCallback(
+    (slotId: string, miniIndex: number) => {
+      commitState((prev) => {
+        const cur = (prev.miniSlots[slotId] || []).filter((_, i) => i !== miniIndex);
+        const nextMiniSlots = { ...prev.miniSlots };
+        if (cur.length === 0) delete nextMiniSlots[slotId];
+        else nextMiniSlots[slotId] = cur;
+        return { ...prev, miniSlots: nextMiniSlots };
+      });
+      setSelectedTarget((prev) =>
+        prev?.kind === 'mini' &&
+        prev.slotId === slotId &&
+        prev.miniIndex === miniIndex
+          ? null
+          : prev
+      );
     },
     [commitState]
   );
@@ -542,6 +629,24 @@ export const App: React.FC = () => {
     (skin: SkinItem) => {
       const assignment = skinToAssignment(skin);
 
+      // If a mini sub-slot is selected, assign directly into it
+      if (
+        selectedTarget?.kind === 'mini' &&
+        selectedTarget.slotId &&
+        selectedTarget.miniIndex !== undefined
+      ) {
+        const { slotId, miniIndex } = selectedTarget;
+        commitState((prev) => {
+          const cur = [...(prev.miniSlots[slotId] || [])];
+          cur[miniIndex] = assignment;
+          return {
+            ...prev,
+            miniSlots: { ...prev.miniSlots, [slotId]: cur },
+          };
+        });
+        return;
+      }
+
       // If an extra slot is currently selected, assign there and advance
       if (
         selectedTarget?.kind === 'extra' &&
@@ -679,6 +784,20 @@ export const App: React.FC = () => {
           };
         }
         if (
+          target.kind === 'mini' &&
+          target.slotId &&
+          target.miniIndex !== undefined
+        ) {
+          const curList = [...(prev.miniSlots[target.slotId] || [])];
+          const cur = curList[target.miniIndex];
+          if (!cur) return prev;
+          curList[target.miniIndex] = { ...cur, chromaUuid, imageUrl };
+          return {
+            ...prev,
+            miniSlots: { ...prev.miniSlots, [target.slotId]: curList },
+          };
+        }
+        if (
           target.kind === 'extra' &&
           target.sectionId !== undefined &&
           target.slotIndex !== undefined
@@ -750,6 +869,12 @@ export const App: React.FC = () => {
       if (target.kind === 'main' && target.slotId) {
         handleClearMainSlot(target.slotId);
       } else if (
+        target.kind === 'mini' &&
+        target.slotId &&
+        target.miniIndex !== undefined
+      ) {
+        handleRemoveMiniSlot(target.slotId, target.miniIndex);
+      } else if (
         target.kind === 'extra' &&
         target.sectionId !== undefined &&
         target.slotIndex !== undefined
@@ -757,7 +882,7 @@ export const App: React.FC = () => {
         handleClearExtraSlot(target.sectionId, target.slotIndex);
       }
     },
-    [handleClearMainSlot, handleClearExtraSlot]
+    [handleClearMainSlot, handleRemoveMiniSlot, handleClearExtraSlot]
   );
 
   // Project New / Save / Load
@@ -794,6 +919,10 @@ export const App: React.FC = () => {
         commitState(() => ({
           config: { ...initial.config, ...(parsed.config || {}) },
           slots: { ...initial.slots, ...(parsed.slots || {}) },
+          miniSlots:
+            parsed.miniSlots && typeof parsed.miniSlots === 'object'
+              ? parsed.miniSlots
+              : {},
           extraSections: Array.isArray(parsed.extraSections)
             ? parsed.extraSections.map(normalizeExtraSection)
             : [],
@@ -1024,6 +1153,9 @@ export const App: React.FC = () => {
               onSelectTarget={setSelectedTarget}
               onDropMainSlot={handleDropMainSlot}
               onClearMainSlot={handleClearMainSlot}
+              onAddMiniSlot={handleAddMiniSlot}
+              onDropMiniSlot={handleDropMiniSlot}
+              onRemoveMiniSlot={handleRemoveMiniSlot}
               onDropExtraSlot={handleDropExtraSlot}
               onDropExtraSectionAppend={handleDropExtraSectionAppend}
               onClearExtraSlot={handleClearExtraSlot}
@@ -1059,10 +1191,12 @@ export const App: React.FC = () => {
                 computedSummary={computedSummary}
                 onUpdateConfig={handleUpdateConfig}
                 onSwitchTheme={handleSwitchTheme}
+                onSelectAgent={handleSelectAgent}
                 onChangeSlotChroma={handleChangeSlotChroma}
                 onUpdateSlotTransform={handleUpdateSlotTransform}
                 onToggleSlotHighlight={handleToggleSlotHighlight}
                 onClearTarget={handleClearTarget}
+                onAddMiniSlot={handleAddMiniSlot}
                 onAddExtraSectionForTarget={handleAddExtraSection}
               />
             </div>

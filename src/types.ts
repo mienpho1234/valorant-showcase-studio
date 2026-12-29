@@ -1,5 +1,16 @@
 export type ThemeId = 'game' | 'raze' | 'fade';
 
+export interface AgentThemeOption {
+  uuid: string;
+  key: string;
+  displayName: string;
+  displayIcon: string;
+  fullPortrait: string;
+  primaryColor: string;
+  secondaryColor: string;
+  bgTint: string;
+}
+
 export interface WeaponDef {
   key: string;
   label: string;
@@ -51,6 +62,7 @@ export interface ValorantCatalog {
     raze: string;
     fade: string;
   };
+  agentList: AgentThemeOption[];
 }
 
 export interface SlotAssignment {
@@ -86,6 +98,8 @@ export interface ExtraSection {
 
 export interface ShopConfig {
   theme: ThemeId;
+  /** Selected Agent key for dynamic frame colors & portrait (e.g. 'raze', 'fade', 'jett', 'reyna'...) */
+  agentKey: string;
   shopName: string;
   tagline: string;
   statusTitle: string;
@@ -111,6 +125,8 @@ export interface ShopConfig {
 export interface ProjectState {
   config: ShopConfig;
   slots: Record<string, SlotAssignment | null>;
+  /** Mini extra sub-slots inside main weapon slots (compact overlay boxes at bottom-right) */
+  miniSlots: Record<string, (SlotAssignment | null)[]>;
   extraSections: ExtraSection[];
   playerCard: { uuid: string; displayName: string; imageUrl: string } | null;
   expressions: ({ uuid: string; displayName: string; imageUrl: string } | null)[];
@@ -122,6 +138,12 @@ export type DragPayload =
   | { type: 'spray'; spray: SprayItem }
   | { type: 'slot-move'; fromSlotId: string; assignment: SlotAssignment }
   | {
+      type: 'mini-move';
+      fromSlotId: string;
+      miniIndex: number;
+      assignment: SlotAssignment;
+    }
+  | {
       type: 'extra-move';
       sectionId: string;
       slotIndex: number;
@@ -129,37 +151,39 @@ export type DragPayload =
     };
 
 export const WEAPON_DEFS: WeaponDef[] = [
-  // Sidearms
+  // Sidearms (6)
   { key: 'classic', label: 'CLASSIC', viLabel: 'CLASSIC', category: 'sidearms' },
   { key: 'shorty', label: 'SHORTY', viLabel: 'SHORTY', category: 'sidearms' },
   { key: 'frenzy', label: 'FRENZY', viLabel: 'FRENZY', category: 'sidearms' },
   { key: 'ghost', label: 'GHOST', viLabel: 'GHOST', category: 'sidearms' },
   { key: 'bandit', label: 'BANDIT', viLabel: 'BANDIT', category: 'sidearms' },
   { key: 'sheriff', label: 'SHERIFF', viLabel: 'SHERIFF', category: 'sidearms' },
-  // SMGs
+  // SMGs (2)
   { key: 'stinger', label: 'STINGER', viLabel: 'STINGER', category: 'smgs' },
   { key: 'spectre', label: 'SPECTRE', viLabel: 'SPECTRE', category: 'smgs' },
-  // Shotguns
+  // Shotguns (2)
   { key: 'bucky', label: 'BUCKY', viLabel: 'BUCKY', category: 'shotguns' },
   { key: 'judge', label: 'JUDGE', viLabel: 'JUDGE', category: 'shotguns' },
-  // Melee
+  // Melee (1)
   { key: 'melee', label: 'MELEE', viLabel: 'CẬN CHIẾN', category: 'melee' },
-  // Rifles
+  // Rifles (5 - exact in-game layout)
   { key: 'bulldog', label: 'BULLDOG', viLabel: 'BULLDOG', category: 'rifles' },
   { key: 'guardian', label: 'GUARDIAN', viLabel: 'GUARDIAN', category: 'rifles' },
+  { key: 'warden', label: 'WARDEN', viLabel: 'WARDEN', category: 'rifles' },
   { key: 'phantom', label: 'PHANTOM', viLabel: 'PHANTOM', category: 'rifles' },
   { key: 'vandal', label: 'VANDAL', viLabel: 'VANDAL', category: 'rifles' },
-  // Snipers
+  // Snipers (3)
   { key: 'marshal', label: 'MARSHAL', viLabel: 'MARSHAL', category: 'snipers' },
   { key: 'outlaw', label: 'OUTLAW', viLabel: 'OUTLAW', category: 'snipers' },
   { key: 'operator', label: 'OPERATOR', viLabel: 'OPERATOR', category: 'snipers' },
-  // Machine Guns
+  // Machine Guns (2)
   { key: 'ares', label: 'ARES', viLabel: 'ARES', category: 'heavy' },
   { key: 'odin', label: 'ODIN', viLabel: 'ODIN', category: 'heavy' },
 ];
 
 export const DEFAULT_CONFIG: ShopConfig = {
   theme: 'game',
+  agentKey: 'raze',
   shopName: 'FatStore',
   tagline: 'Hỗ trợ thu mua acc',
   statusTitle: 'ACC DEAD MAIL',
@@ -190,6 +214,7 @@ export function createInitialState(): ProjectState {
   return {
     config: { ...DEFAULT_CONFIG },
     slots,
+    miniSlots: {},
     extraSections: [],
     playerCard: null,
     expressions: [null, null, null, null, null],
