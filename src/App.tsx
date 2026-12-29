@@ -11,10 +11,13 @@ import {
   ZoomOut,
   Maximize2,
   Loader2,
+  PanelLeft,
+  PanelRight,
 } from 'lucide-react';
 import {
   createInitialState,
   DragPayload,
+  ExtraSection,
   PlayerCardItem,
   ProjectState,
   ShopConfig,
@@ -46,6 +49,29 @@ function skinToAssignment(skin: SkinItem): SlotAssignment {
   };
 }
 
+function normalizeExtraSection(sec: Partial<ExtraSection>): ExtraSection {
+  const slots = Array.isArray(sec.slots) ? sec.slots : [null, null, null, null];
+  return {
+    id: sec.id || `sec_${Date.now()}`,
+    weaponKey: sec.weaponKey || 'any',
+    title: sec.title || 'VANDAL',
+    slots,
+    itemScale: typeof sec.itemScale === 'number' ? sec.itemScale : 100,
+    rotation: typeof sec.rotation === 'number' ? sec.rotation : 0,
+    rowHeight: typeof sec.rowHeight === 'number' ? sec.rowHeight : 104,
+    customRotation: sec.customRotation,
+  };
+}
+
+function applyAutoTilt(sec: ExtraSection): ExtraSection {
+  if (sec.customRotation || sec.weaponKey === 'melee') return sec;
+  const filledCount = sec.slots.filter(Boolean).length;
+  if (filledCount >= 6 && sec.rotation === 0) {
+    return { ...sec, rotation: 30 };
+  }
+  return sec;
+}
+
 function loadSavedState(): ProjectState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -56,7 +82,7 @@ function loadSavedState(): ProjectState {
       config: { ...initial.config, ...(parsed.config || {}) },
       slots: { ...initial.slots, ...(parsed.slots || {}) },
       extraSections: Array.isArray(parsed.extraSections)
-        ? parsed.extraSections
+        ? parsed.extraSections.map(normalizeExtraSection)
         : [],
       playerCard: parsed.playerCard || null,
       expressions:
@@ -84,6 +110,13 @@ export const App: React.FC = () => {
   const [exporting, setExporting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
+  // Resizable & collapsible Left/Right sidebars
+  const [showLeftPanel, setShowLeftPanel] = useState(true);
+  const [showRightPanel, setShowRightPanel] = useState(true);
+  const [leftWidth, setLeftWidth] = useState(292);
+  const [rightWidth, setRightWidth] = useState(296);
+  const [resizingSide, setResizingSide] = useState<'left' | 'right' | null>(null);
+
   const posterRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -93,6 +126,37 @@ export const App: React.FC = () => {
       setToast((prev) => (prev === msg ? null : prev));
     }, 2600);
   }, []);
+
+  // Mouse drag handlers for resizing sidebars
+  useEffect(() => {
+    if (!resizingSide) return;
+
+    const handleMouseMove = (e: MouseEvent) => {
+      if (resizingSide === 'left') {
+        const nextW = Math.min(480, Math.max(210, e.clientX));
+        setLeftWidth(nextW);
+      } else if (resizingSide === 'right') {
+        const nextW = Math.min(460, Math.max(220, window.innerWidth - e.clientX));
+        setRightWidth(nextW);
+      }
+    };
+
+    const handleMouseUp = () => {
+      setResizingSide(null);
+    };
+
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+
+    return () => {
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, [resizingSide]);
 
   const loadCatalog = useCallback(() => {
     setLoading(true);
@@ -290,7 +354,7 @@ export const App: React.FC = () => {
   const handleAddExtraSection = useCallback(
     (weaponKey: string, title?: string) => {
       const def = WEAPON_DEFS.find((w) => w.key === weaponKey);
-      const sectionTitle = title || def?.viLabel || weaponKey.toUpperCase();
+      const sectionTitle = title || def?.label || weaponKey.toUpperCase();
       const newId = `sec_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       commitState((prev) => ({
         ...prev,
@@ -301,6 +365,9 @@ export const App: React.FC = () => {
             weaponKey,
             title: sectionTitle,
             slots: [null, null, null, null],
+            itemScale: 100,
+            rotation: 0,
+            rowHeight: 104,
           },
         ],
       }));
@@ -311,6 +378,23 @@ export const App: React.FC = () => {
       showToast(`Đã thêm mục ${sectionTitle} ở bên dưới`);
     },
     [commitState, showToast]
+  );
+
+  const handleUpdateExtraSection = useCallback(
+    (
+      sectionId: string,
+      patch: Partial<
+        Pick<ExtraSection, 'itemScale' | 'rotation' | 'rowHeight' | 'customRotation' | 'title'>
+      >
+    ) => {
+      commitState((prev) => ({
+        ...prev,
+        extraSections: prev.extraSections.map((sec) =>
+          sec.id === sectionId ? { ...sec, ...patch } : sec
+        ),
+      }));
+    },
+    [commitState]
   );
 
   const handleAddExtraSlot = useCallback(
@@ -352,6 +436,32 @@ export const App: React.FC = () => {
     [commitState]
   );
 
+  const handleDropExtraSectionAppend = useCallback(
+    (sectionId: string, payload: DragPayload) => {
+      if (payload.type !== 'skin') return;
+      const assignment = skinToAssignment(payload.skin);
+      let assignedIdx = 0;
+      commitState((prev) => ({
+        ...prev,
+        extraSections: prev.extraSections.map((sec) => {
+          if (sec.id !== sectionId) return sec;
+          const nextSlots = [...sec.slots];
+          const emptyIdx = nextSlots.findIndex((s) => !s);
+          if (emptyIdx !== -1) {
+            nextSlots[emptyIdx] = assignment;
+            assignedIdx = emptyIdx;
+          } else {
+            nextSlots.push(assignment);
+            assignedIdx = nextSlots.length - 1;
+          }
+          return applyAutoTilt({ ...sec, slots: nextSlots });
+        }),
+      }));
+      setSelectedTarget({ kind: 'extra', sectionId, slotIndex: assignedIdx });
+    },
+    [commitState]
+  );
+
   const handleDropExtraSlot = useCallback(
     (sectionId: string, slotIndex: number, payload: DragPayload) => {
       if (payload.type === 'skin') {
@@ -362,7 +472,7 @@ export const App: React.FC = () => {
             if (sec.id !== sectionId) return sec;
             const nextSlots = [...sec.slots];
             nextSlots[slotIndex] = assignment;
-            return { ...sec, slots: nextSlots };
+            return applyAutoTilt({ ...sec, slots: nextSlots });
           }),
         }));
         setSelectedTarget({ kind: 'extra', sectionId, slotIndex });
@@ -377,7 +487,7 @@ export const App: React.FC = () => {
               if (sec.id !== sectionId) return sec;
               const nextSlots = [...sec.slots];
               nextSlots[slotIndex] = payload.assignment;
-              return { ...sec, slots: nextSlots };
+              return applyAutoTilt({ ...sec, slots: nextSlots });
             }),
           };
         });
@@ -402,7 +512,7 @@ export const App: React.FC = () => {
               if (sec.id === sectionId) {
                 nextSlots[slotIndex] = payload.assignment;
               }
-              return { ...sec, slots: nextSlots };
+              return applyAutoTilt({ ...sec, slots: nextSlots });
             }),
           };
         });
@@ -432,7 +542,7 @@ export const App: React.FC = () => {
     (skin: SkinItem) => {
       const assignment = skinToAssignment(skin);
 
-      // If an extra slot is currently selected, assign there and advance to next empty slot
+      // If an extra slot is currently selected, assign there and advance
       if (
         selectedTarget?.kind === 'extra' &&
         selectedTarget.sectionId !== undefined &&
@@ -445,7 +555,7 @@ export const App: React.FC = () => {
             if (sec.id !== sectionId) return sec;
             const nextSlots = [...sec.slots];
             nextSlots[slotIndex] = assignment;
-            return { ...sec, slots: nextSlots };
+            return applyAutoTilt({ ...sec, slots: nextSlots });
           }),
         }));
         const targetSec = state.extraSections.find((s) => s.id === sectionId);
@@ -460,7 +570,6 @@ export const App: React.FC = () => {
         return;
       }
 
-      // If a main slot is selected and empty, or matches the weapon
       const targetSlotId =
         selectedTarget?.kind === 'main' && selectedTarget.slotId
           ? selectedTarget.slotId
@@ -592,6 +701,30 @@ export const App: React.FC = () => {
     [commitState]
   );
 
+  const handleUpdateSlotTransform = useCallback(
+    (target: SelectedTarget, patch: { scale?: number; rotation?: number }) => {
+      if (
+        target.kind !== 'extra' ||
+        target.sectionId === undefined ||
+        target.slotIndex === undefined
+      ) {
+        return;
+      }
+      commitState((prev) => ({
+        ...prev,
+        extraSections: prev.extraSections.map((sec) => {
+          if (sec.id !== target.sectionId) return sec;
+          const nextSlots = [...sec.slots];
+          const cur = nextSlots[target.slotIndex!];
+          if (!cur) return sec;
+          nextSlots[target.slotIndex!] = { ...cur, ...patch };
+          return { ...sec, slots: nextSlots };
+        }),
+      }));
+    },
+    [commitState]
+  );
+
   const handleToggleSlotHighlight = useCallback(
     (target: SelectedTarget) => {
       commitState((prev) => {
@@ -604,26 +737,6 @@ export const App: React.FC = () => {
               ...prev.slots,
               [target.slotId]: { ...cur, highlighted: !cur.highlighted },
             },
-          };
-        }
-        if (
-          target.kind === 'extra' &&
-          target.sectionId !== undefined &&
-          target.slotIndex !== undefined
-        ) {
-          return {
-            ...prev,
-            extraSections: prev.extraSections.map((sec) => {
-              if (sec.id !== target.sectionId) return sec;
-              const nextSlots = [...sec.slots];
-              const cur = nextSlots[target.slotIndex!];
-              if (!cur) return sec;
-              nextSlots[target.slotIndex!] = {
-                ...cur,
-                highlighted: !cur.highlighted,
-              };
-              return { ...sec, slots: nextSlots };
-            }),
           };
         }
         return prev;
@@ -682,7 +795,7 @@ export const App: React.FC = () => {
           config: { ...initial.config, ...(parsed.config || {}) },
           slots: { ...initial.slots, ...(parsed.slots || {}) },
           extraSections: Array.isArray(parsed.extraSections)
-            ? parsed.extraSections
+            ? parsed.extraSections.map(normalizeExtraSection)
             : [],
           playerCard: parsed.playerCard || null,
           expressions:
@@ -707,13 +820,12 @@ export const App: React.FC = () => {
     setSelectedTarget(null);
 
     try {
-      // Wait a tick for selection outline to clear
       await new Promise((r) => setTimeout(r, 80));
 
       const dataUrl = await toPng(node, {
         pixelRatio: 2,
         cacheBust: true,
-        backgroundColor: '#0b0e14',
+        backgroundColor: state.config.theme === 'game' ? '#101722' : '#0b0e14',
         filter: (domNode) => {
           if (domNode instanceof HTMLElement) {
             if (domNode.getAttribute('data-export-hide') === 'true') {
@@ -725,11 +837,11 @@ export const App: React.FC = () => {
       });
 
       const link = document.createElement('a');
-      const shopSlug = (state.config.shopName || 'valorant')
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-');
-      const msSlug = state.config.msCode || 'showcase';
-      link.download = `${shopSlug}-ms${msSlug}-${state.config.theme}.png`;
+      const prefix =
+        state.config.theme === 'game'
+          ? 'valorant-collection'
+          : `${(state.config.shopName || 'valorant').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-ms${state.config.msCode || 'showcase'}`;
+      link.download = `${prefix}-${state.config.theme}.png`;
       link.href = dataUrl;
       link.click();
       showToast('Đã xuất ảnh PNG 2x sắc nét!');
@@ -749,8 +861,20 @@ export const App: React.FC = () => {
           <div className="app-logo">V</div>
           <div>
             <div className="app-title">Valorant Showcase Studio</div>
-            <div className="app-subtitle">SHOP ACCOUNT BUILDER • VALORANT-API</div>
+            <div className="app-subtitle">ACCOUNT SHOWCASE • VALORANT-API</div>
           </div>
+
+          <div className="toolbar-divider" />
+
+          <button
+            type="button"
+            className={`toolbar-btn ${showLeftPanel ? 'active-toggle' : ''}`}
+            onClick={() => setShowLeftPanel((v) => !v)}
+            title={showLeftPanel ? 'Ẩn thanh Thư viện bên trái' : 'Hiện thanh Thư viện bên trái'}
+          >
+            <PanelLeft size={15} />
+            <span>Thư viện</span>
+          </button>
         </div>
 
         <div className="topbar-center">
@@ -841,22 +965,48 @@ export const App: React.FC = () => {
             )}
             <span>{exporting ? 'Đang xuất...' : 'Xuất PNG'}</span>
           </button>
+
+          <div className="toolbar-divider" />
+
+          <button
+            type="button"
+            className={`toolbar-btn ${showRightPanel ? 'active-toggle' : ''}`}
+            onClick={() => setShowRightPanel((v) => !v)}
+            title={showRightPanel ? 'Ẩn thanh Thuộc tính bên phải' : 'Hiện thanh Thuộc tính bên phải'}
+          >
+            <span>Thuộc tính</span>
+            <PanelRight size={15} />
+          </button>
         </div>
       </header>
 
-      {/* Main 3-Column Workspace */}
+      {/* Main Resizable Flex Workspace */}
       <main className="workspace-body">
-        <LeftLibrary
-          catalog={catalog}
-          loading={loading}
-          error={error}
-          onRetry={loadCatalog}
-          activeWeaponTab={activeWeaponTab}
-          onChangeWeaponTab={setActiveWeaponTab}
-          onQuickAssignSkin={handleQuickAssignSkin}
-          onQuickAssignCard={handleQuickAssignCard}
-          onQuickAssignSpray={handleQuickAssignSpray}
-        />
+        {showLeftPanel && (
+          <>
+            <div
+              className="sidebar-slot left"
+              style={{ width: `${leftWidth}px` }}
+            >
+              <LeftLibrary
+                catalog={catalog}
+                loading={loading}
+                error={error}
+                onRetry={loadCatalog}
+                activeWeaponTab={activeWeaponTab}
+                onChangeWeaponTab={setActiveWeaponTab}
+                onQuickAssignSkin={handleQuickAssignSkin}
+                onQuickAssignCard={handleQuickAssignCard}
+                onQuickAssignSpray={handleQuickAssignSpray}
+              />
+            </div>
+            <div
+              className={`resize-handle ${resizingSide === 'left' ? 'active' : ''}`}
+              onMouseDown={() => setResizingSide('left')}
+              title="Kéo để thay đổi độ rộng thanh Thư viện"
+            />
+          </>
+        )}
 
         <section className="center-viewport">
           <div
@@ -875,8 +1025,10 @@ export const App: React.FC = () => {
               onDropMainSlot={handleDropMainSlot}
               onClearMainSlot={handleClearMainSlot}
               onDropExtraSlot={handleDropExtraSlot}
+              onDropExtraSectionAppend={handleDropExtraSectionAppend}
               onClearExtraSlot={handleClearExtraSlot}
               onAddExtraSection={handleAddExtraSection}
+              onUpdateExtraSection={handleUpdateExtraSection}
               onAddExtraSlot={handleAddExtraSlot}
               onRemoveExtraSlot={handleRemoveExtraSlot}
               onRemoveExtraSection={handleRemoveExtraSection}
@@ -889,18 +1041,33 @@ export const App: React.FC = () => {
           </div>
         </section>
 
-        <RightInspector
-          state={state}
-          catalog={catalog}
-          selectedTarget={selectedTarget}
-          computedSummary={computedSummary}
-          onUpdateConfig={handleUpdateConfig}
-          onSwitchTheme={handleSwitchTheme}
-          onChangeSlotChroma={handleChangeSlotChroma}
-          onToggleSlotHighlight={handleToggleSlotHighlight}
-          onClearTarget={handleClearTarget}
-          onAddExtraSectionForTarget={handleAddExtraSection}
-        />
+        {showRightPanel && (
+          <>
+            <div
+              className={`resize-handle ${resizingSide === 'right' ? 'active' : ''}`}
+              onMouseDown={() => setResizingSide('right')}
+              title="Kéo để thay đổi độ rộng thanh Thuộc tính"
+            />
+            <div
+              className="sidebar-slot right"
+              style={{ width: `${rightWidth}px` }}
+            >
+              <RightInspector
+                state={state}
+                catalog={catalog}
+                selectedTarget={selectedTarget}
+                computedSummary={computedSummary}
+                onUpdateConfig={handleUpdateConfig}
+                onSwitchTheme={handleSwitchTheme}
+                onChangeSlotChroma={handleChangeSlotChroma}
+                onUpdateSlotTransform={handleUpdateSlotTransform}
+                onToggleSlotHighlight={handleToggleSlotHighlight}
+                onClearTarget={handleClearTarget}
+                onAddExtraSectionForTarget={handleAddExtraSection}
+              />
+            </div>
+          </>
+        )}
       </main>
 
       {toast && <div className="studio-toast">{toast}</div>}

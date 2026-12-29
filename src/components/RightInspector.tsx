@@ -2,6 +2,7 @@ import React, { useRef } from 'react';
 import {
   Flame,
   Moon,
+  Monitor,
   Upload,
   RotateCcw,
   Sparkles,
@@ -32,6 +33,10 @@ interface RightInspectorProps {
     chromaUuid: string,
     imageUrl: string
   ) => void;
+  onUpdateSlotTransform: (
+    target: SelectedTarget,
+    patch: { scale?: number; rotation?: number }
+  ) => void;
   onToggleSlotHighlight: (target: SelectedTarget) => void;
   onClearTarget: (target: SelectedTarget) => void;
   onAddExtraSectionForTarget: (weaponKey: string, label: string) => void;
@@ -45,6 +50,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   onUpdateConfig,
   onSwitchTheme,
   onChangeSlotChroma,
+  onUpdateSlotTransform,
   onToggleSlotHighlight,
   onClearTarget,
   onAddExtraSectionForTarget,
@@ -52,10 +58,13 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   const qrInputRef = useRef<HTMLInputElement>(null);
   const charInputRef = useRef<HTMLInputElement>(null);
   const { config } = state;
+  const isGameTheme = config.theme === 'game';
 
   // Resolve currently selected assignment
   let selectedAssignment: SlotAssignment | null = null;
   let selectedTitle = '';
+  let parentSectionScale = 100;
+  let parentSectionRotation = 0;
 
   if (selectedTarget?.kind === 'main' && selectedTarget.slotId) {
     selectedAssignment = state.slots[selectedTarget.slotId] || null;
@@ -68,6 +77,8 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     const sec = state.extraSections.find((s) => s.id === selectedTarget.sectionId);
     selectedAssignment = sec?.slots[selectedTarget.slotIndex] || null;
     selectedTitle = `${sec?.title || 'EXTRA'} #${selectedTarget.slotIndex + 1}`;
+    parentSectionScale = sec?.itemScale ?? 100;
+    parentSectionRotation = sec?.rotation ?? 0;
   }
 
   const matchedSkin: SkinItem | undefined =
@@ -93,7 +104,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
 
   return (
     <aside className="right-panel">
-      {/* Selected Slot Inspector (appears at top when a slot is selected) */}
+      {/* Selected Slot Inspector */}
       {selectedTarget && (
         <div className="inspector-card selected-slot-card">
           <div className="inspector-section-title">
@@ -117,6 +128,82 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                   </div>
                 </div>
               </div>
+
+              {/* Per-skin Scale & Rotation for Extra Row items */}
+              {selectedTarget.kind === 'extra' && (
+                <div className="skin-transform-box">
+                  <div className="field-label-between">
+                    <label className="field-label">
+                      Kích thước riêng ({selectedAssignment.scale ?? parentSectionScale}%)
+                    </label>
+                    {(selectedAssignment.scale !== undefined ||
+                      selectedAssignment.rotation !== undefined) && (
+                      <button
+                        type="button"
+                        className="link-reset-btn"
+                        onClick={() =>
+                          onUpdateSlotTransform(selectedTarget, {
+                            scale: undefined,
+                            rotation: undefined,
+                          })
+                        }
+                      >
+                        Theo mục
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="range"
+                    min={50}
+                    max={150}
+                    step={5}
+                    value={selectedAssignment.scale ?? parentSectionScale}
+                    onChange={(e) =>
+                      onUpdateSlotTransform(selectedTarget, {
+                        scale: Number(e.target.value),
+                      })
+                    }
+                  />
+
+                  <label className="field-label">
+                    Góc xoay riêng ({selectedAssignment.rotation ?? parentSectionRotation}°)
+                  </label>
+                  <input
+                    type="range"
+                    min={-90}
+                    max={90}
+                    step={5}
+                    value={selectedAssignment.rotation ?? parentSectionRotation}
+                    onChange={(e) =>
+                      onUpdateSlotTransform(selectedTarget, {
+                        rotation: Number(e.target.value),
+                      })
+                    }
+                  />
+                  <div className="quick-angle-row">
+                    {[
+                      { label: 'Ngang 0°', deg: 0 },
+                      { label: 'Nghiêng 30°', deg: 30 },
+                      { label: 'Dọc 90°', deg: 90 },
+                    ].map((opt) => (
+                      <button
+                        key={opt.deg}
+                        type="button"
+                        className={`quick-angle-btn ${
+                          (selectedAssignment?.rotation ?? parentSectionRotation) === opt.deg
+                            ? 'active'
+                            : ''
+                        }`}
+                        onClick={() =>
+                          onUpdateSlotTransform(selectedTarget, { rotation: opt.deg })
+                        }
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Chroma Picker */}
               {matchedSkin && matchedSkin.chromas.length > 1 && (
@@ -150,14 +237,16 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               )}
 
               <div className="slot-inspector-actions">
-                <label className="toggle-row">
-                  <input
-                    type="checkbox"
-                    checked={selectedAssignment.highlighted}
-                    onChange={() => onToggleSlotHighlight(selectedTarget)}
-                  />
-                  <span>Viền phát sáng nổi bật</span>
-                </label>
+                {selectedTarget.kind === 'main' && (
+                  <label className="toggle-row">
+                    <input
+                      type="checkbox"
+                      checked={selectedAssignment.highlighted}
+                      onChange={() => onToggleSlotHighlight(selectedTarget)}
+                    />
+                    <span>Viền phát sáng nổi bật</span>
+                  </label>
+                )}
 
                 <div className="btn-row">
                   <button
@@ -177,26 +266,38 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                     className="btn-danger small"
                     onClick={() => onClearTarget(selectedTarget)}
                   >
-                    <Trash2 size={13} /> Về Random
+                    <Trash2 size={13} /> Xóa
                   </button>
                 </div>
               </div>
             </>
           ) : (
             <div className="empty-inspector-hint">
-              Ô này đang để <strong>Random</strong>. Hãy kéo thả skin từ thư viện bên trái
-              (hoặc bấm vào 1 skin ở cột trái để lắp ngay vào ô này).
+              Ô này đang trống. Kéo thả skin từ thư viện bên trái (hoặc bấm trực tiếp vào
+              1 skin ở cột trái) để lắp nhanh vào đây.
             </div>
           )}
         </div>
       )}
 
-      {/* Theme Switcher: Raze Dead Mail vs Fade Drop Mail */}
+      {/* Frame Style Switcher: In-Game Standard vs Shop Raze / Fade */}
       <div className="inspector-card">
         <div className="inspector-section-title">
           <Sliders size={14} />
-          <span>Khung & Tình trạng Acc</span>
+          <span>Kiểu Khung Showcase</span>
         </div>
+
+        <button
+          type="button"
+          className={`theme-btn game full-width ${config.theme === 'game' ? 'active' : ''}`}
+          onClick={() => onSwitchTheme('game')}
+        >
+          <Monitor size={15} />
+          <div>
+            <strong>Khung Game Chuẩn</strong>
+            <span>Giao diện Collection Valorant gốc</span>
+          </div>
+        </button>
 
         <div className="theme-switcher">
           <button
@@ -224,177 +325,185 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           </button>
         </div>
 
-        <div className="field-group">
-          <label className="field-label">Dòng trạng thái (góc phải)</label>
-          <textarea
-            rows={2}
-            value={config.statusTitle}
-            onChange={(e) => onUpdateConfig({ statusTitle: e.target.value })}
-            placeholder="ACC DEAD MAIL"
-          />
-        </div>
+        {!isGameTheme && (
+          <div className="field-group">
+            <label className="field-label">Dòng trạng thái (góc phải)</label>
+            <textarea
+              rows={2}
+              value={config.statusTitle}
+              onChange={(e) => onUpdateConfig({ statusTitle: e.target.value })}
+              placeholder="ACC DEAD MAIL"
+            />
+          </div>
+        )}
       </div>
 
-      {/* Shop & Acc Info */}
-      <div className="inspector-card">
-        <div className="inspector-section-title">
-          <LayoutGrid size={14} />
-          <span>Thông tin Shop & Giá bán</span>
-        </div>
+      {/* Shop Info (only shown for Raze / Fade shop poster modes) */}
+      {!isGameTheme && (
+        <div className="inspector-card">
+          <div className="inspector-section-title">
+            <LayoutGrid size={14} />
+            <span>Thông tin Shop & Giá bán</span>
+          </div>
 
-        <div className="field-row-2">
-          <div className="field-group">
-            <label className="field-label">Tên Shop</label>
-            <input
-              type="text"
-              value={config.shopName}
-              onChange={(e) => onUpdateConfig({ shopName: e.target.value })}
-            />
-          </div>
-          <div className="field-group">
-            <label className="field-label">Mã số (Ms)</label>
-            <input
-              type="text"
-              value={config.msCode}
-              onChange={(e) => onUpdateConfig({ msCode: e.target.value })}
-              placeholder="508"
-            />
-          </div>
-        </div>
-
-        <div className="field-group">
-          <label className="field-label">Dòng phụ (góc trên phải)</label>
-          <input
-            type="text"
-            value={config.tagline}
-            onChange={(e) => onUpdateConfig({ tagline: e.target.value })}
-          />
-        </div>
-
-        <div className="field-row-2">
-          <div className="field-group">
-            <label className="field-label">Giá bán (PRICE)</label>
-            <input
-              type="text"
-              value={config.price}
-              onChange={(e) => onUpdateConfig({ price: e.target.value })}
-              placeholder="650.000"
-            />
-          </div>
-          <div className="field-group">
-            <label className="field-label">Giá gốc (gạch ngang)</label>
-            <input
-              type="text"
-              value={config.originalPrice}
-              onChange={(e) => onUpdateConfig({ originalPrice: e.target.value })}
-              placeholder="1.250.000"
-            />
-          </div>
-        </div>
-
-        <div className="field-row-2">
-          <div className="field-group">
-            <label className="field-label">Region</label>
-            <input
-              type="text"
-              value={config.region}
-              onChange={(e) => onUpdateConfig({ region: e.target.value })}
-              placeholder="VNM"
-            />
-          </div>
-          <div className="field-group">
-            <label className="field-label">Số Battlepass (BTP)</label>
-            <input
-              type="number"
-              min={0}
-              max={99}
-              value={config.btpCount}
-              onChange={(e) =>
-                onUpdateConfig({ btpCount: Math.max(0, Number(e.target.value) || 0) })
-              }
-            />
-          </div>
-        </div>
-
-        <div className="field-group">
-          <div className="field-label-between">
-            <label className="field-label">Tổng quan đồ giá trị</label>
-            <label className="mini-check">
+          <div className="field-row-2">
+            <div className="field-group">
+              <label className="field-label">Tên Shop</label>
               <input
-                type="checkbox"
-                checked={config.autoSummary}
-                onChange={(e) => onUpdateConfig({ autoSummary: e.target.checked })}
+                type="text"
+                value={config.shopName}
+                onChange={(e) => onUpdateConfig({ shopName: e.target.value })}
               />
-              <span>Tự đếm</span>
-            </label>
+            </div>
+            <div className="field-group">
+              <label className="field-label">Mã số (Ms)</label>
+              <input
+                type="text"
+                value={config.msCode}
+                onChange={(e) => onUpdateConfig({ msCode: e.target.value })}
+                placeholder="508"
+              />
+            </div>
           </div>
-          <input
-            type="text"
-            value={config.autoSummary ? computedSummary : config.summaryText}
-            disabled={config.autoSummary}
-            onChange={(e) => onUpdateConfig({ summaryText: e.target.value })}
-          />
-        </div>
-      </div>
 
-      {/* Media & Display Options */}
+          <div className="field-group">
+            <label className="field-label">Dòng phụ (góc trên phải)</label>
+            <input
+              type="text"
+              value={config.tagline}
+              onChange={(e) => onUpdateConfig({ tagline: e.target.value })}
+            />
+          </div>
+
+          <div className="field-row-2">
+            <div className="field-group">
+              <label className="field-label">Giá bán (PRICE)</label>
+              <input
+                type="text"
+                value={config.price}
+                onChange={(e) => onUpdateConfig({ price: e.target.value })}
+                placeholder="650.000"
+              />
+            </div>
+            <div className="field-group">
+              <label className="field-label">Giá gốc (gạch ngang)</label>
+              <input
+                type="text"
+                value={config.originalPrice}
+                onChange={(e) => onUpdateConfig({ originalPrice: e.target.value })}
+                placeholder="1.250.000"
+              />
+            </div>
+          </div>
+
+          <div className="field-row-2">
+            <div className="field-group">
+              <label className="field-label">Region</label>
+              <input
+                type="text"
+                value={config.region}
+                onChange={(e) => onUpdateConfig({ region: e.target.value })}
+                placeholder="VNM"
+              />
+            </div>
+            <div className="field-group">
+              <label className="field-label">Số Battlepass (BTP)</label>
+              <input
+                type="number"
+                min={0}
+                max={99}
+                value={config.btpCount}
+                onChange={(e) =>
+                  onUpdateConfig({ btpCount: Math.max(0, Number(e.target.value) || 0) })
+                }
+              />
+            </div>
+          </div>
+
+          <div className="field-group">
+            <div className="field-label-between">
+              <label className="field-label">Tổng quan đồ giá trị</label>
+              <label className="mini-check">
+                <input
+                  type="checkbox"
+                  checked={config.autoSummary}
+                  onChange={(e) => onUpdateConfig({ autoSummary: e.target.checked })}
+                />
+                <span>Tự đếm</span>
+              </label>
+            </div>
+            <input
+              type="text"
+              value={config.autoSummary ? computedSummary : config.summaryText}
+              disabled={config.autoSummary}
+              onChange={(e) => onUpdateConfig({ summaryText: e.target.value })}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Display & Media Options */}
       <div className="inspector-card">
         <div className="inspector-section-title">
           <Upload size={14} />
-          <span>QR Zalo, Nhân vật & Hiển thị</span>
+          <span>{isGameTheme ? 'Hiển thị & Thông số Game' : 'QR Zalo, Nhân vật & Hiển thị'}</span>
         </div>
 
-        <div className="upload-row">
-          <input
-            ref={qrInputRef}
-            type="file"
-            accept="image/*"
-            hidden
-            onChange={(e) => handleFileUpload(e, 'qrImageUrl')}
-          />
-          <button
-            type="button"
-            className="btn-secondary small full"
-            onClick={() => qrInputRef.current?.click()}
-          >
-            <Upload size={13} /> Đổi ảnh QR Zalo
-          </button>
-          <button
-            type="button"
-            className="btn-icon"
-            title="Khôi phục QR Zalo mặc định"
-            onClick={() => onUpdateConfig({ qrImageUrl: '/zalo-qr.png' })}
-          >
-            <RotateCcw size={13} />
-          </button>
-        </div>
+        {!isGameTheme && (
+          <>
+            <div className="upload-row">
+              <input
+                ref={qrInputRef}
+                type="file"
+                accept="image/*"
+                hidden
+                onChange={(e) => handleFileUpload(e, 'qrImageUrl')}
+              />
+              <button
+                type="button"
+                className="btn-secondary small full"
+                onClick={() => qrInputRef.current?.click()}
+              >
+                <Upload size={13} /> Đổi ảnh QR Zalo
+              </button>
+              <button
+                type="button"
+                className="btn-icon"
+                title="Khôi phục QR Zalo mặc định"
+                onClick={() => onUpdateConfig({ qrImageUrl: '/zalo-qr.png' })}
+              >
+                <RotateCcw size={13} />
+              </button>
+            </div>
 
-        <div className="upload-row">
-          <input
-            ref={charInputRef}
-            type="file"
-            accept="image/*"
-            hidden
-            onChange={(e) => handleFileUpload(e, 'customCharacterUrl')}
-          />
-          <button
-            type="button"
-            className="btn-secondary small full"
-            onClick={() => charInputRef.current?.click()}
-          >
-            <Upload size={13} /> Tải ảnh nhân vật riêng
-          </button>
-          {config.customCharacterUrl && (
-            <button
-              type="button"
-              className="btn-icon"
-              title="Dùng lại Raze/Fade mặc định"
-              onClick={() => onUpdateConfig({ customCharacterUrl: '' })}
-            >
-              <RotateCcw size={13} />
-            </button>
-          )}
-        </div>
+            <div className="upload-row">
+              <input
+                ref={charInputRef}
+                type="file"
+                accept="image/*"
+                hidden
+                onChange={(e) => handleFileUpload(e, 'customCharacterUrl')}
+              />
+              <button
+                type="button"
+                className="btn-secondary small full"
+                onClick={() => charInputRef.current?.click()}
+              >
+                <Upload size={13} /> Tải ảnh nhân vật riêng
+              </button>
+              {config.customCharacterUrl && (
+                <button
+                  type="button"
+                  className="btn-icon"
+                  title="Dùng lại Raze/Fade mặc định"
+                  onClick={() => onUpdateConfig({ customCharacterUrl: '' })}
+                >
+                  <RotateCcw size={13} />
+                </button>
+              )}
+            </div>
+          </>
+        )}
 
         <div className="toggle-list">
           <label className="toggle-row">
@@ -410,16 +519,18 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             <span>Ô trống hiển thị icon Random</span>
           </label>
 
-          <label className="toggle-row">
-            <input
-              type="checkbox"
-              checked={config.showBannerPanel}
-              onChange={(e) =>
-                onUpdateConfig({ showBannerPanel: e.target.checked })
-              }
-            />
-            <span>Hiện cột Banner & Expressions</span>
-          </label>
+          {!isGameTheme && (
+            <label className="toggle-row">
+              <input
+                type="checkbox"
+                checked={config.showBannerPanel}
+                onChange={(e) =>
+                  onUpdateConfig({ showBannerPanel: e.target.checked })
+                }
+              />
+              <span>Hiện cột Banner & Expressions</span>
+            </label>
+          )}
 
           <label className="toggle-row">
             <input
@@ -427,19 +538,20 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               checked={config.showTopStats}
               onChange={(e) => onUpdateConfig({ showTopStats: e.target.checked })}
             />
-            <span>Hiện thanh VP / RP / Level</span>
+            <span>Hiện thanh VP / RP / KC</span>
           </label>
         </div>
 
-        {config.showTopStats && (
+        {(config.showTopStats || isGameTheme) && (
           <div className="stats-inputs">
             <div className="field-row-2">
               <div className="field-group">
-                <label className="field-label">Tên Acc</label>
+                <label className="field-label">Tên Acc (tuỳ chọn)</label>
                 <input
                   type="text"
                   value={config.accountName}
                   onChange={(e) => onUpdateConfig({ accountName: e.target.value })}
+                  placeholder="Để trống nếu muốn ẩn"
                 />
               </div>
               <div className="field-group">
@@ -451,32 +563,34 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 />
               </div>
             </div>
-            <div className="field-row-3">
-              <div className="field-group">
-                <label className="field-label">VP</label>
-                <input
-                  type="text"
-                  value={config.vp}
-                  onChange={(e) => onUpdateConfig({ vp: e.target.value })}
-                />
+            {config.showTopStats && (
+              <div className="field-row-3">
+                <div className="field-group">
+                  <label className="field-label">VP</label>
+                  <input
+                    type="text"
+                    value={config.vp}
+                    onChange={(e) => onUpdateConfig({ vp: e.target.value })}
+                  />
+                </div>
+                <div className="field-group">
+                  <label className="field-label">RP</label>
+                  <input
+                    type="text"
+                    value={config.rp}
+                    onChange={(e) => onUpdateConfig({ rp: e.target.value })}
+                  />
+                </div>
+                <div className="field-group">
+                  <label className="field-label">KC</label>
+                  <input
+                    type="text"
+                    value={config.kc}
+                    onChange={(e) => onUpdateConfig({ kc: e.target.value })}
+                  />
+                </div>
               </div>
-              <div className="field-group">
-                <label className="field-label">RP</label>
-                <input
-                  type="text"
-                  value={config.rp}
-                  onChange={(e) => onUpdateConfig({ rp: e.target.value })}
-                />
-              </div>
-              <div className="field-group">
-                <label className="field-label">KC</label>
-                <input
-                  type="text"
-                  value={config.kc}
-                  onChange={(e) => onUpdateConfig({ kc: e.target.value })}
-                />
-              </div>
-            </div>
+            )}
           </div>
         )}
       </div>

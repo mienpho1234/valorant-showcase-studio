@@ -1,4 +1,4 @@
-export type ThemeId = 'raze' | 'fade';
+export type ThemeId = 'game' | 'raze' | 'fade';
 
 export interface WeaponDef {
   key: string;
@@ -63,6 +63,10 @@ export interface SlotAssignment {
   tierColor?: string;
   tierIcon?: string | null;
   highlighted: boolean;
+  /** Optional per-skin scale override in extra rows (percentage, e.g. 100) */
+  scale?: number;
+  /** Optional per-skin rotation override in extra rows (degrees, e.g. 30) */
+  rotation?: number;
 }
 
 export interface ExtraSection {
@@ -70,6 +74,14 @@ export interface ExtraSection {
   weaponKey: string;
   title: string;
   slots: (SlotAssignment | null)[];
+  /** Section-wide skin scale (percentage, default 100) */
+  itemScale: number;
+  /** Section-wide skin rotation in degrees (0 = horizontal, 30 = tilted, 90 = vertical) */
+  rotation: number;
+  /** Compact row height in px (default 104) */
+  rowHeight: number;
+  /** Whether the user manually customized rotation (stops auto-30deg override) */
+  customRotation?: boolean;
 }
 
 export interface ShopConfig {
@@ -147,7 +159,7 @@ export const WEAPON_DEFS: WeaponDef[] = [
 ];
 
 export const DEFAULT_CONFIG: ShopConfig = {
-  theme: 'raze',
+  theme: 'game',
   shopName: 'FatStore',
   tagline: 'Hỗ trợ thu mua acc',
   statusTitle: 'ACC DEAD MAIL',
@@ -161,8 +173,8 @@ export const DEFAULT_CONFIG: ShopConfig = {
   qrImageUrl: '/zalo-qr.png',
   customCharacterUrl: '',
   emptySlotMode: 'random',
-  showBannerPanel: false,
-  showTopStats: false,
+  showBannerPanel: true,
+  showTopStats: true,
   vp: '119',
   rp: '50',
   kc: '7.448',
