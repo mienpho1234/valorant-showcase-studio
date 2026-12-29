@@ -1,0 +1,911 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { toPng } from 'html-to-image';
+import {
+  Download,
+  FilePlus2,
+  FolderOpen,
+  Redo2,
+  Save,
+  Undo2,
+  ZoomIn,
+  ZoomOut,
+  Maximize2,
+  Loader2,
+} from 'lucide-react';
+import {
+  createInitialState,
+  DragPayload,
+  PlayerCardItem,
+  ProjectState,
+  ShopConfig,
+  SkinItem,
+  SlotAssignment,
+  SprayItem,
+  ThemeId,
+  ValorantCatalog,
+  WEAPON_DEFS,
+} from './types';
+import { fetchValorantCatalog } from './services/valorantApi';
+import { LeftLibrary } from './components/LeftLibrary';
+import { SelectedTarget, ShowcasePoster } from './components/ShowcasePoster';
+import { RightInspector } from './components/RightInspector';
+
+const STORAGE_KEY = 'valorant_showcase_studio_v1';
+
+function skinToAssignment(skin: SkinItem): SlotAssignment {
+  return {
+    skinUuid: skin.uuid,
+    skinName: skin.displayName,
+    weaponKey: skin.weaponKey,
+    weaponName: skin.weaponName,
+    imageUrl: skin.imageUrl,
+    chromaUuid: skin.chromas[0]?.uuid,
+    tierColor: skin.tierColor,
+    tierIcon: skin.tierIcon,
+    highlighted: !skin.isDefault,
+  };
+}
+
+function loadSavedState(): ProjectState {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return createInitialState();
+    const parsed = JSON.parse(raw) as Partial<ProjectState>;
+    const initial = createInitialState();
+    return {
+      config: { ...initial.config, ...(parsed.config || {}) },
+      slots: { ...initial.slots, ...(parsed.slots || {}) },
+      extraSections: Array.isArray(parsed.extraSections)
+        ? parsed.extraSections
+        : [],
+      playerCard: parsed.playerCard || null,
+      expressions:
+        Array.isArray(parsed.expressions) && parsed.expressions.length === 5
+          ? parsed.expressions
+          : initial.expressions,
+    };
+  } catch {
+    return createInitialState();
+  }
+}
+
+export const App: React.FC = () => {
+  const [state, setState] = useState<ProjectState>(() => loadSavedState());
+  const [past, setPast] = useState<ProjectState[]>([]);
+  const [future, setFuture] = useState<ProjectState[]>([]);
+
+  const [catalog, setCatalog] = useState<ValorantCatalog | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [activeWeaponTab, setActiveWeaponTab] = useState<string>('vandal');
+  const [selectedTarget, setSelectedTarget] = useState<SelectedTarget | null>(null);
+  const [zoom, setZoom] = useState<number>(0.88);
+  const [exporting, setExporting] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const posterRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => {
+      setToast((prev) => (prev === msg ? null : prev));
+    }, 2600);
+  }, []);
+
+  const loadCatalog = useCallback(() => {
+    setLoading(true);
+    setError(null);
+    fetchValorantCatalog()
+      .then((data) => {
+        setCatalog(data);
+        setLoading(false);
+      })
+      .catch((err) => {
+        setError(err instanceof Error ? err.message : 'Lỗi tải dữ liệu Valorant-API');
+        setLoading(false);
+      });
+  }, []);
+
+  useEffect(() => {
+    loadCatalog();
+  }, [loadCatalog]);
+
+  // Auto-save to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // ignore quota errors
+    }
+  }, [state]);
+
+  // History helper
+  const commitState = useCallback((updater: (prev: ProjectState) => ProjectState) => {
+    setState((prev) => {
+      const next = updater(prev);
+      setPast((p) => [...p.slice(-39), prev]);
+      setFuture([]);
+      return next;
+    });
+  }, []);
+
+  const handleUndo = useCallback(() => {
+    setPast((p) => {
+      if (p.length === 0) return p;
+      const previous = p[p.length - 1];
+      setFuture((f) => [state, ...f.slice(0, 39)]);
+      setState(previous);
+      return p.slice(0, -1);
+    });
+  }, [state]);
+
+  const handleRedo = useCallback(() => {
+    setFuture((f) => {
+      if (f.length === 0) return f;
+      const next = f[0];
+      setPast((p) => [...p.slice(-39), state]);
+      setState(next);
+      return f.slice(1);
+    });
+  }, [state]);
+
+  // Keyboard shortcuts for Undo/Redo
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        if (
+          document.activeElement?.tagName === 'INPUT' ||
+          document.activeElement?.tagName === 'TEXTAREA'
+        ) {
+          return;
+        }
+        e.preventDefault();
+        if (e.shiftKey) handleRedo();
+        else handleUndo();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleUndo, handleRedo]);
+
+  // Auto-compute summary: "X SÚNG - Y DAO (- Z BTP)"
+  const computedSummary = useMemo(() => {
+    let gunCount = 0;
+    let meleeCount = 0;
+
+    const countAssignment = (a: SlotAssignment | null) => {
+      if (!a) return;
+      if (a.weaponKey === 'melee') meleeCount += 1;
+      else gunCount += 1;
+    };
+
+    Object.values(state.slots).forEach(countAssignment);
+    state.extraSections.forEach((sec) => sec.slots.forEach(countAssignment));
+
+    const parts = [`${gunCount} SÚNG`, `${meleeCount} DAO`];
+    if (state.config.btpCount > 0) {
+      parts.push(`${state.config.btpCount} BTP`);
+    }
+    return parts.join(' - ');
+  }, [state.slots, state.extraSections, state.config.btpCount]);
+
+  // Config updates
+  const handleUpdateConfig = useCallback(
+    (patch: Partial<ShopConfig>) => {
+      commitState((prev) => ({
+        ...prev,
+        config: { ...prev.config, ...patch },
+      }));
+    },
+    [commitState]
+  );
+
+  const handleSwitchTheme = useCallback(
+    (theme: ThemeId) => {
+      commitState((prev) => {
+        const currentStatus = prev.config.statusTitle.trim().toUpperCase();
+        let nextStatus = prev.config.statusTitle;
+        if (
+          theme === 'raze' &&
+          (currentStatus.includes('DROP') || !currentStatus)
+        ) {
+          nextStatus = 'ACC DEAD MAIL';
+        } else if (
+          theme === 'fade' &&
+          (currentStatus.includes('DEAD') || !currentStatus)
+        ) {
+          nextStatus = 'ACC DROP MAIL\nWC';
+        }
+        return {
+          ...prev,
+          config: {
+            ...prev.config,
+            theme,
+            statusTitle: nextStatus,
+          },
+        };
+      });
+    },
+    [commitState]
+  );
+
+  // Drop onto Main Slot
+  const handleDropMainSlot = useCallback(
+    (slotId: string, payload: DragPayload) => {
+      if (payload.type === 'skin') {
+        const assignment = skinToAssignment(payload.skin);
+        commitState((prev) => ({
+          ...prev,
+          slots: { ...prev.slots, [slotId]: assignment },
+        }));
+        setSelectedTarget({ kind: 'main', slotId });
+      } else if (payload.type === 'slot-move') {
+        if (payload.fromSlotId === slotId) return;
+        commitState((prev) => {
+          const targetExisting = prev.slots[slotId] || null;
+          return {
+            ...prev,
+            slots: {
+              ...prev.slots,
+              [slotId]: payload.assignment,
+              [payload.fromSlotId]: targetExisting,
+            },
+          };
+        });
+        setSelectedTarget({ kind: 'main', slotId });
+      } else if (payload.type === 'extra-move') {
+        commitState((prev) => {
+          const targetExisting = prev.slots[slotId] || null;
+          const nextSections = prev.extraSections.map((sec) => {
+            if (sec.id !== payload.sectionId) return sec;
+            const nextSlots = [...sec.slots];
+            nextSlots[payload.slotIndex] = targetExisting;
+            return { ...sec, slots: nextSlots };
+          });
+          return {
+            ...prev,
+            slots: { ...prev.slots, [slotId]: payload.assignment },
+            extraSections: nextSections,
+          };
+        });
+        setSelectedTarget({ kind: 'main', slotId });
+      }
+    },
+    [commitState]
+  );
+
+  const handleClearMainSlot = useCallback(
+    (slotId: string) => {
+      commitState((prev) => ({
+        ...prev,
+        slots: { ...prev.slots, [slotId]: null },
+      }));
+    },
+    [commitState]
+  );
+
+  // Extra Sections (for guns with multiple skins!)
+  const handleAddExtraSection = useCallback(
+    (weaponKey: string, title?: string) => {
+      const def = WEAPON_DEFS.find((w) => w.key === weaponKey);
+      const sectionTitle = title || def?.viLabel || weaponKey.toUpperCase();
+      const newId = `sec_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      commitState((prev) => ({
+        ...prev,
+        extraSections: [
+          ...prev.extraSections,
+          {
+            id: newId,
+            weaponKey,
+            title: sectionTitle,
+            slots: [null, null, null, null],
+          },
+        ],
+      }));
+      setSelectedTarget({ kind: 'extra', sectionId: newId, slotIndex: 0 });
+      if (weaponKey !== 'any') {
+        setActiveWeaponTab(weaponKey);
+      }
+      showToast(`Đã thêm mục ${sectionTitle} ở bên dưới`);
+    },
+    [commitState, showToast]
+  );
+
+  const handleAddExtraSlot = useCallback(
+    (sectionId: string) => {
+      commitState((prev) => ({
+        ...prev,
+        extraSections: prev.extraSections.map((sec) =>
+          sec.id === sectionId ? { ...sec, slots: [...sec.slots, null] } : sec
+        ),
+      }));
+    },
+    [commitState]
+  );
+
+  const handleRemoveExtraSlot = useCallback(
+    (sectionId: string, slotIndex: number) => {
+      commitState((prev) => ({
+        ...prev,
+        extraSections: prev.extraSections.map((sec) => {
+          if (sec.id !== sectionId) return sec;
+          const nextSlots = sec.slots.filter((_, i) => i !== slotIndex);
+          return { ...sec, slots: nextSlots.length > 0 ? nextSlots : [null] };
+        }),
+      }));
+    },
+    [commitState]
+  );
+
+  const handleRemoveExtraSection = useCallback(
+    (sectionId: string) => {
+      commitState((prev) => ({
+        ...prev,
+        extraSections: prev.extraSections.filter((s) => s.id !== sectionId),
+      }));
+      setSelectedTarget((prev) =>
+        prev?.kind === 'extra' && prev.sectionId === sectionId ? null : prev
+      );
+    },
+    [commitState]
+  );
+
+  const handleDropExtraSlot = useCallback(
+    (sectionId: string, slotIndex: number, payload: DragPayload) => {
+      if (payload.type === 'skin') {
+        const assignment = skinToAssignment(payload.skin);
+        commitState((prev) => ({
+          ...prev,
+          extraSections: prev.extraSections.map((sec) => {
+            if (sec.id !== sectionId) return sec;
+            const nextSlots = [...sec.slots];
+            nextSlots[slotIndex] = assignment;
+            return { ...sec, slots: nextSlots };
+          }),
+        }));
+        setSelectedTarget({ kind: 'extra', sectionId, slotIndex });
+      } else if (payload.type === 'slot-move') {
+        commitState((prev) => {
+          const targetSec = prev.extraSections.find((s) => s.id === sectionId);
+          const existing = targetSec?.slots[slotIndex] || null;
+          return {
+            ...prev,
+            slots: { ...prev.slots, [payload.fromSlotId]: existing },
+            extraSections: prev.extraSections.map((sec) => {
+              if (sec.id !== sectionId) return sec;
+              const nextSlots = [...sec.slots];
+              nextSlots[slotIndex] = payload.assignment;
+              return { ...sec, slots: nextSlots };
+            }),
+          };
+        });
+        setSelectedTarget({ kind: 'extra', sectionId, slotIndex });
+      } else if (payload.type === 'extra-move') {
+        if (
+          payload.sectionId === sectionId &&
+          payload.slotIndex === slotIndex
+        ) {
+          return;
+        }
+        commitState((prev) => {
+          const targetSec = prev.extraSections.find((s) => s.id === sectionId);
+          const existing = targetSec?.slots[slotIndex] || null;
+          return {
+            ...prev,
+            extraSections: prev.extraSections.map((sec) => {
+              let nextSlots = [...sec.slots];
+              if (sec.id === payload.sectionId) {
+                nextSlots[payload.slotIndex] = existing;
+              }
+              if (sec.id === sectionId) {
+                nextSlots[slotIndex] = payload.assignment;
+              }
+              return { ...sec, slots: nextSlots };
+            }),
+          };
+        });
+        setSelectedTarget({ kind: 'extra', sectionId, slotIndex });
+      }
+    },
+    [commitState]
+  );
+
+  const handleClearExtraSlot = useCallback(
+    (sectionId: string, slotIndex: number) => {
+      commitState((prev) => ({
+        ...prev,
+        extraSections: prev.extraSections.map((sec) => {
+          if (sec.id !== sectionId) return sec;
+          const nextSlots = [...sec.slots];
+          nextSlots[slotIndex] = null;
+          return { ...sec, slots: nextSlots };
+        }),
+      }));
+    },
+    [commitState]
+  );
+
+  // Quick-assign skin by clicking in library
+  const handleQuickAssignSkin = useCallback(
+    (skin: SkinItem) => {
+      const assignment = skinToAssignment(skin);
+
+      // If an extra slot is currently selected, assign there and advance to next empty slot
+      if (
+        selectedTarget?.kind === 'extra' &&
+        selectedTarget.sectionId !== undefined &&
+        selectedTarget.slotIndex !== undefined
+      ) {
+        const { sectionId, slotIndex } = selectedTarget;
+        commitState((prev) => ({
+          ...prev,
+          extraSections: prev.extraSections.map((sec) => {
+            if (sec.id !== sectionId) return sec;
+            const nextSlots = [...sec.slots];
+            nextSlots[slotIndex] = assignment;
+            return { ...sec, slots: nextSlots };
+          }),
+        }));
+        const targetSec = state.extraSections.find((s) => s.id === sectionId);
+        if (targetSec) {
+          const nextEmpty = targetSec.slots.findIndex(
+            (s, i) => i > slotIndex && !s
+          );
+          if (nextEmpty !== -1) {
+            setSelectedTarget({ kind: 'extra', sectionId, slotIndex: nextEmpty });
+          }
+        }
+        return;
+      }
+
+      // If a main slot is selected and empty, or matches the weapon
+      const targetSlotId =
+        selectedTarget?.kind === 'main' && selectedTarget.slotId
+          ? selectedTarget.slotId
+          : WEAPON_DEFS.some((w) => w.key === skin.weaponKey)
+            ? skin.weaponKey
+            : 'vandal';
+
+      commitState((prev) => ({
+        ...prev,
+        slots: { ...prev.slots, [targetSlotId]: assignment },
+      }));
+      setSelectedTarget({ kind: 'main', slotId: targetSlotId });
+    },
+    [selectedTarget, state.extraSections, commitState]
+  );
+
+  // Player Card & Expressions
+  const handleQuickAssignCard = useCallback(
+    (card: PlayerCardItem) => {
+      commitState((prev) => ({
+        ...prev,
+        config: { ...prev.config, showBannerPanel: true },
+        playerCard: {
+          uuid: card.uuid,
+          displayName: card.displayName,
+          imageUrl: card.largeArt,
+        },
+      }));
+      showToast(`Đã đổi Banner: ${card.displayName}`);
+    },
+    [commitState, showToast]
+  );
+
+  const handleDropPlayerCard = useCallback(
+    (payload: DragPayload) => {
+      if (payload.type !== 'card') return;
+      handleQuickAssignCard(payload.card);
+    },
+    [handleQuickAssignCard]
+  );
+
+  const handleClearPlayerCard = useCallback(() => {
+    commitState((prev) => ({ ...prev, playerCard: null }));
+  }, [commitState]);
+
+  const handleQuickAssignSpray = useCallback(
+    (spray: SprayItem) => {
+      commitState((prev) => {
+        const nextExpr = [...prev.expressions];
+        const emptyIdx = nextExpr.findIndex((x) => !x);
+        const idx = emptyIdx !== -1 ? emptyIdx : 0;
+        nextExpr[idx] = {
+          uuid: spray.uuid,
+          displayName: spray.displayName,
+          imageUrl: spray.imageUrl,
+        };
+        return {
+          ...prev,
+          config: { ...prev.config, showBannerPanel: true },
+          expressions: nextExpr,
+        };
+      });
+    },
+    [commitState]
+  );
+
+  const handleDropExpression = useCallback(
+    (index: number, payload: DragPayload) => {
+      if (payload.type !== 'spray') return;
+      commitState((prev) => {
+        const nextExpr = [...prev.expressions];
+        nextExpr[index] = {
+          uuid: payload.spray.uuid,
+          displayName: payload.spray.displayName,
+          imageUrl: payload.spray.imageUrl,
+        };
+        return { ...prev, expressions: nextExpr };
+      });
+    },
+    [commitState]
+  );
+
+  const handleClearExpression = useCallback(
+    (index: number) => {
+      commitState((prev) => {
+        const nextExpr = [...prev.expressions];
+        nextExpr[index] = null;
+        return { ...prev, expressions: nextExpr };
+      });
+    },
+    [commitState]
+  );
+
+  // Inspector actions for selected slot
+  const handleChangeSlotChroma = useCallback(
+    (target: SelectedTarget, chromaUuid: string, imageUrl: string) => {
+      commitState((prev) => {
+        if (target.kind === 'main' && target.slotId) {
+          const cur = prev.slots[target.slotId];
+          if (!cur) return prev;
+          return {
+            ...prev,
+            slots: {
+              ...prev.slots,
+              [target.slotId]: { ...cur, chromaUuid, imageUrl },
+            },
+          };
+        }
+        if (
+          target.kind === 'extra' &&
+          target.sectionId !== undefined &&
+          target.slotIndex !== undefined
+        ) {
+          return {
+            ...prev,
+            extraSections: prev.extraSections.map((sec) => {
+              if (sec.id !== target.sectionId) return sec;
+              const nextSlots = [...sec.slots];
+              const cur = nextSlots[target.slotIndex!];
+              if (!cur) return sec;
+              nextSlots[target.slotIndex!] = { ...cur, chromaUuid, imageUrl };
+              return { ...sec, slots: nextSlots };
+            }),
+          };
+        }
+        return prev;
+      });
+    },
+    [commitState]
+  );
+
+  const handleToggleSlotHighlight = useCallback(
+    (target: SelectedTarget) => {
+      commitState((prev) => {
+        if (target.kind === 'main' && target.slotId) {
+          const cur = prev.slots[target.slotId];
+          if (!cur) return prev;
+          return {
+            ...prev,
+            slots: {
+              ...prev.slots,
+              [target.slotId]: { ...cur, highlighted: !cur.highlighted },
+            },
+          };
+        }
+        if (
+          target.kind === 'extra' &&
+          target.sectionId !== undefined &&
+          target.slotIndex !== undefined
+        ) {
+          return {
+            ...prev,
+            extraSections: prev.extraSections.map((sec) => {
+              if (sec.id !== target.sectionId) return sec;
+              const nextSlots = [...sec.slots];
+              const cur = nextSlots[target.slotIndex!];
+              if (!cur) return sec;
+              nextSlots[target.slotIndex!] = {
+                ...cur,
+                highlighted: !cur.highlighted,
+              };
+              return { ...sec, slots: nextSlots };
+            }),
+          };
+        }
+        return prev;
+      });
+    },
+    [commitState]
+  );
+
+  const handleClearTarget = useCallback(
+    (target: SelectedTarget) => {
+      if (target.kind === 'main' && target.slotId) {
+        handleClearMainSlot(target.slotId);
+      } else if (
+        target.kind === 'extra' &&
+        target.sectionId !== undefined &&
+        target.slotIndex !== undefined
+      ) {
+        handleClearExtraSlot(target.sectionId, target.slotIndex);
+      }
+    },
+    [handleClearMainSlot, handleClearExtraSlot]
+  );
+
+  // Project New / Save / Load
+  const handleNewProject = () => {
+    if (!window.confirm('Tạo mới bảng trắng? Toàn bộ skin đang đặt sẽ reset về Random.')) {
+      return;
+    }
+    commitState(() => createInitialState());
+    setSelectedTarget(null);
+    showToast('Đã tạo mới dự án');
+  };
+
+  const handleSaveJson = () => {
+    const blob = new Blob([JSON.stringify(state, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `valorant-ms-${state.config.msCode || 'project'}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Đã lưu file dự án (.json)');
+  };
+
+  const handleOpenJson = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result)) as ProjectState;
+        const initial = createInitialState();
+        commitState(() => ({
+          config: { ...initial.config, ...(parsed.config || {}) },
+          slots: { ...initial.slots, ...(parsed.slots || {}) },
+          extraSections: Array.isArray(parsed.extraSections)
+            ? parsed.extraSections
+            : [],
+          playerCard: parsed.playerCard || null,
+          expressions:
+            Array.isArray(parsed.expressions) && parsed.expressions.length === 5
+              ? parsed.expressions
+              : initial.expressions,
+        }));
+        showToast('Đã mở dự án thành công');
+      } catch {
+        showToast('File dự án không hợp lệ');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  // High-res 2x PNG Export
+  const handleExportPng = async () => {
+    const node = posterRef.current;
+    if (!node || exporting) return;
+    setExporting(true);
+    setSelectedTarget(null);
+
+    try {
+      // Wait a tick for selection outline to clear
+      await new Promise((r) => setTimeout(r, 80));
+
+      const dataUrl = await toPng(node, {
+        pixelRatio: 2,
+        cacheBust: true,
+        backgroundColor: '#0b0e14',
+        filter: (domNode) => {
+          if (domNode instanceof HTMLElement) {
+            if (domNode.getAttribute('data-export-hide') === 'true') {
+              return false;
+            }
+          }
+          return true;
+        },
+      });
+
+      const link = document.createElement('a');
+      const shopSlug = (state.config.shopName || 'valorant')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-');
+      const msSlug = state.config.msCode || 'showcase';
+      link.download = `${shopSlug}-ms${msSlug}-${state.config.theme}.png`;
+      link.href = dataUrl;
+      link.click();
+      showToast('Đã xuất ảnh PNG 2x sắc nét!');
+    } catch (err) {
+      console.error('Export PNG failed:', err);
+      showToast('Xuất ảnh lỗi — kiểm tra kết nối mạng ảnh skin và thử lại.');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  return (
+    <div className="studio-shell">
+      {/* Top Toolbar */}
+      <header className="topbar">
+        <div className="topbar-left">
+          <div className="app-logo">V</div>
+          <div>
+            <div className="app-title">Valorant Showcase Studio</div>
+            <div className="app-subtitle">SHOP ACCOUNT BUILDER • VALORANT-API</div>
+          </div>
+        </div>
+
+        <div className="topbar-center">
+          <button
+            type="button"
+            className="toolbar-btn"
+            disabled={past.length === 0}
+            onClick={handleUndo}
+            title="Hoàn tác (Ctrl+Z)"
+          >
+            <Undo2 size={15} />
+            <span>Undo</span>
+          </button>
+          <button
+            type="button"
+            className="toolbar-btn"
+            disabled={future.length === 0}
+            onClick={handleRedo}
+            title="Làm lại (Ctrl+Shift+Z)"
+          >
+            <Redo2 size={15} />
+            <span>Redo</span>
+          </button>
+
+          <div className="toolbar-divider" />
+
+          <button
+            type="button"
+            className="toolbar-btn icon-only"
+            onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.1).toFixed(2)))}
+            title="Thu nhỏ"
+          >
+            <ZoomOut size={15} />
+          </button>
+          <span className="zoom-readout">{Math.round(zoom * 100)}%</span>
+          <button
+            type="button"
+            className="toolbar-btn icon-only"
+            onClick={() => setZoom((z) => Math.min(1.25, +(z + 0.1).toFixed(2)))}
+            title="Phóng to"
+          >
+            <ZoomIn size={15} />
+          </button>
+          <button
+            type="button"
+            className="toolbar-btn icon-only"
+            onClick={() => setZoom(0.88)}
+            title="Vừa khung"
+          >
+            <Maximize2 size={14} />
+          </button>
+        </div>
+
+        <div className="topbar-right">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,application/json"
+            hidden
+            onChange={handleOpenJson}
+          />
+          <button type="button" className="toolbar-btn" onClick={handleNewProject}>
+            <FilePlus2 size={15} />
+            <span>Mới</span>
+          </button>
+          <button
+            type="button"
+            className="toolbar-btn"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <FolderOpen size={15} />
+            <span>Mở</span>
+          </button>
+          <button type="button" className="toolbar-btn" onClick={handleSaveJson}>
+            <Save size={15} />
+            <span>Lưu</span>
+          </button>
+          <button
+            type="button"
+            className="export-btn"
+            onClick={handleExportPng}
+            disabled={exporting}
+          >
+            {exporting ? (
+              <Loader2 size={15} className="spin" />
+            ) : (
+              <Download size={15} />
+            )}
+            <span>{exporting ? 'Đang xuất...' : 'Xuất PNG'}</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Main 3-Column Workspace */}
+      <main className="workspace-body">
+        <LeftLibrary
+          catalog={catalog}
+          loading={loading}
+          error={error}
+          onRetry={loadCatalog}
+          activeWeaponTab={activeWeaponTab}
+          onChangeWeaponTab={setActiveWeaponTab}
+          onQuickAssignSkin={handleQuickAssignSkin}
+          onQuickAssignCard={handleQuickAssignCard}
+          onQuickAssignSpray={handleQuickAssignSpray}
+        />
+
+        <section className="center-viewport">
+          <div
+            className="zoom-container"
+            style={{
+              transform: `scale(${zoom})`,
+              transformOrigin: 'top center',
+            }}
+          >
+            <ShowcasePoster
+              posterRef={posterRef}
+              state={state}
+              catalog={catalog}
+              selectedTarget={selectedTarget}
+              onSelectTarget={setSelectedTarget}
+              onDropMainSlot={handleDropMainSlot}
+              onClearMainSlot={handleClearMainSlot}
+              onDropExtraSlot={handleDropExtraSlot}
+              onClearExtraSlot={handleClearExtraSlot}
+              onAddExtraSection={handleAddExtraSection}
+              onAddExtraSlot={handleAddExtraSlot}
+              onRemoveExtraSlot={handleRemoveExtraSlot}
+              onRemoveExtraSection={handleRemoveExtraSection}
+              onDropPlayerCard={handleDropPlayerCard}
+              onClearPlayerCard={handleClearPlayerCard}
+              onDropExpression={handleDropExpression}
+              onClearExpression={handleClearExpression}
+              computedSummary={computedSummary}
+            />
+          </div>
+        </section>
+
+        <RightInspector
+          state={state}
+          catalog={catalog}
+          selectedTarget={selectedTarget}
+          computedSummary={computedSummary}
+          onUpdateConfig={handleUpdateConfig}
+          onSwitchTheme={handleSwitchTheme}
+          onChangeSlotChroma={handleChangeSlotChroma}
+          onToggleSlotHighlight={handleToggleSlotHighlight}
+          onClearTarget={handleClearTarget}
+          onAddExtraSectionForTarget={handleAddExtraSection}
+        />
+      </main>
+
+      {toast && <div className="studio-toast">{toast}</div>}
+    </div>
+  );
+};
+
+export default App;
