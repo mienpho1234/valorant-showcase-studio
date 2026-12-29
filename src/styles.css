@@ -1574,18 +1574,15 @@ textarea {
   border: 1.5px solid var(--frame-border-top);
   border-radius: 8px;
   padding: 7px 12px;
-  display: flex;
+  display: grid;
   align-items: center;
-  justify-content: space-around;
-  flex-wrap: wrap;
   gap: 6px;
 }
 
 .extra-strip-item {
   position: relative;
-  flex: 1 1 95px;
-  min-width: 82px;
-  max-width: 240px;
+  width: 100%;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;

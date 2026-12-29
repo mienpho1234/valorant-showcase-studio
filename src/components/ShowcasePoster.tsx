@@ -445,10 +445,13 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
           </div>
         </div>
 
-        {/* Clean compact showcase box (looks just like the user's reference!) */}
+        {/* Clean compact showcase box (max 9 slots per row, wraps cleanly to next row) */}
         <div
           className="extra-strip-box"
-          style={{ minHeight: `${rowHeight}px` }}
+          style={{
+            minHeight: `${rowHeight}px`,
+            gridTemplateColumns: `repeat(${Math.max(1, Math.min(section.slots.length, 9))}, minmax(0, 1fr))`,
+          }}
         >
           {section.slots.map((assignment, idx) => {
             const targetKey = `extra:${section.id}:${idx}`;
