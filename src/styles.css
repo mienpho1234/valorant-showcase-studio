@@ -761,6 +761,110 @@ textarea {
   color: rgba(255, 255, 255, 0.55);
 }
 
+/* AUTHENTIC IN-GAME VALORANT TOP BAR (matches real Valorant client!) */
+.val-ingame-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 46px;
+  background: linear-gradient(90deg, #0d131d 0%, #101724 55%, #0c121b 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding-right: 16px;
+  position: relative;
+  overflow: hidden;
+}
+
+.val-play-block {
+  height: 46px;
+  padding: 0 38px 0 22px;
+  background: linear-gradient(90deg, #ff4655 0%, #ff5260 100%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  clip-path: polygon(0 0, 100% 0, 84% 100%, 0 100%);
+  flex-shrink: 0;
+}
+
+.val-logo-svg {
+  width: 24px;
+  height: 22px;
+}
+
+.val-play-text {
+  font-family: 'Oswald', sans-serif;
+  font-size: 25px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #ece8e1;
+  line-height: 1;
+}
+
+.val-nav-strip {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  margin-left: 14px;
+  margin-right: auto;
+  height: 100%;
+}
+
+.val-nav-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ece8e1;
+  opacity: 0.9;
+  height: 100%;
+  padding: 0 4px;
+}
+
+.val-nav-active-tab {
+  height: 42px;
+  width: 68px;
+  background: #ece8e1;
+  clip-path: polygon(24% 0, 100% 0, 76% 100%, 0 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 -8px;
+}
+
+.val-right-strip {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.val-alert-hex,
+.val-mail-icon,
+.val-gear-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.val-curr-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.val-curr-icon {
+  flex-shrink: 0;
+}
+
+.val-curr-val {
+  font-family: 'Inter', sans-serif;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #ece8e1;
+  letter-spacing: 0.02em;
+}
+
+.val-curr-val.kc {
+  color: #9d8df1;
+}
+
 .ingame-subbar {
   display: flex;
   align-items: center;
@@ -789,7 +893,7 @@ textarea {
     radial-gradient(circle at 86% 82%, var(--theme-glow), transparent 46%),
     radial-gradient(circle at 16% 14%, var(--theme-glow-soft), transparent 42%),
     linear-gradient(135deg, #101420 0%, #090b12 54%, var(--theme-bg-tint, #160e0d) 100%);
-  border: 1px solid var(--theme-border-soft);
+  border: 2px solid var(--theme-border-soft);
 }
 
 /* Decorative geometric slashes */
@@ -963,7 +1067,7 @@ textarea {
   background: linear-gradient(180deg, #172030 0%, #111826 100%);
   border-radius: 14px;
   padding: 12px 14px 14px;
-  border: 1.5px solid var(--frame-border-top);
+  border: 3px solid var(--frame-border-top);
   box-shadow:
     0 0 24px rgba(0, 0, 0, 0.55),
     inset 0 0 0 1px rgba(255, 255, 255, 0.08);
@@ -1660,7 +1764,7 @@ textarea {
 
 .extra-strip-box {
   background: rgba(14, 21, 33, 0.85);
-  border: 1px solid var(--frame-border-top);
+  border: 1.5px solid var(--frame-border-top);
   border-radius: 8px;
   padding: 7px 12px;
   display: grid;

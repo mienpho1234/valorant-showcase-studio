@@ -6,13 +6,8 @@ import {
   Trash2,
   X,
   Image as ImageIcon,
-  Settings,
-  ShoppingCart,
-  Shield,
-  Award,
-  Layers,
-  Crosshair,
 } from 'lucide-react';
+import { ValorantTopBar } from './ValorantTopBar';
 import {
   AgentThemeOption,
   DragPayload,
@@ -771,30 +766,12 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
 
         {/* IN-GAME VALORANT HEADER */}
         {isGameTheme ? (
-          <header className="ingame-topbar">
-            <div className="ingame-topbar-left">
-              <div className="ingame-play-ribbon">
-                <span className="ingame-v-mark">V</span>
-                <span>PLAY</span>
-              </div>
-              <div className="ingame-nav-icons">
-                <span className="ingame-nav-icon"><Shield size={15} /></span>
-                <span className="ingame-nav-icon"><Award size={15} /></span>
-                <span className="ingame-nav-icon"><Crosshair size={15} /></span>
-                <span className="ingame-nav-icon active"><Layers size={15} /></span>
-                <span className="ingame-nav-icon"><ShoppingCart size={15} /></span>
-              </div>
-            </div>
-
-            {config.showTopStats && (
-              <div className="ingame-topbar-right">
-                <span className="ingame-currency vp">VP {config.vp}</span>
-                <span className="ingame-currency rp">RP {config.rp}</span>
-                <span className="ingame-currency kc">KC {config.kc}</span>
-                <Settings size={15} className="ingame-settings-icon" />
-              </div>
-            )}
-          </header>
+          <ValorantTopBar
+            vp={config.vp}
+            rp={config.rp}
+            kc={config.kc}
+            showTopStats={config.showTopStats}
+          />
         ) : (
           <>
             <header className="poster-header">
