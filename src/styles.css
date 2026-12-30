@@ -641,10 +641,10 @@ textarea {
   width: 1180px;
   padding: 0 0 18px;
   background:
-    radial-gradient(ellipse 70% 55% at 48% 68%, rgba(44, 108, 146, 0.34), transparent 72%),
-    radial-gradient(ellipse 55% 45% at 82% 85%, rgba(30, 96, 128, 0.28), transparent 68%),
-    radial-gradient(ellipse 50% 45% at 15% 22%, rgba(42, 74, 112, 0.24), transparent 65%),
-    linear-gradient(160deg, #1a2433 0%, #162232 45%, #122030 78%, #101b28 100%);
+    radial-gradient(ellipse 70% 55% at 48% 68%, rgba(44, 108, 146, 0.17), transparent 72%),
+    radial-gradient(ellipse 55% 45% at 82% 85%, rgba(30, 96, 128, 0.14), transparent 68%),
+    radial-gradient(ellipse 50% 45% at 15% 22%, rgba(42, 74, 112, 0.12), transparent 65%),
+    linear-gradient(160deg, #161e2b 0%, #131c28 48%, #101926 78%, #0e1621 100%);
   border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
@@ -1067,8 +1067,8 @@ textarea {
 .collection-frame {
   flex: 1;
   background:
-    radial-gradient(ellipse 68% 55% at 50% 65%, rgba(42, 102, 138, 0.28), transparent 72%),
-    linear-gradient(160deg, #1b2636 0%, #162334 52%, #132132 100%);
+    radial-gradient(ellipse 68% 55% at 50% 65%, rgba(42, 102, 138, 0.14), transparent 72%),
+    linear-gradient(160deg, #161f2c 0%, #131c29 52%, #101926 100%);
   border-radius: 14px;
   padding: 12px 14px 14px;
   border: 3px solid var(--frame-border-top);
