@@ -174,6 +174,11 @@ export const App: React.FC = () => {
     return 0.88;
   });
   const [exporting, setExporting] = useState(false);
+  const [exportedPreview, setExportedPreview] = useState<{
+    dataUrl: string;
+    file: File;
+    filename: string;
+  } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const posterRef = useRef<HTMLDivElement | null>(null);
@@ -1123,7 +1128,43 @@ export const App: React.FC = () => {
     e.target.value = '';
   };
 
-  // High-res 2x PNG Export
+  // High-res 2x PNG Export (PC: direct download; iPhone/Mobile: native Share Sheet -> Save Image to Photos!)
+  const triggerDirectDownload = (dataUrl: string, filename: string) => {
+    const link = document.createElement('a');
+    link.download = filename;
+    link.href = dataUrl;
+    link.click();
+  };
+
+  const handleShareExportedFile = async (
+    file: File,
+    filename: string,
+    dataUrl: string
+  ) => {
+    try {
+      if (
+        typeof navigator !== 'undefined' &&
+        navigator.share &&
+        (!navigator.canShare || navigator.canShare({ files: [file] }))
+      ) {
+        await navigator.share({
+          files: [file],
+          title: filename,
+        });
+        setExportedPreview(null);
+        showToast('Đã mở bảng chia sẻ / Lưu ảnh!');
+        return;
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return;
+      }
+    }
+    triggerDirectDownload(dataUrl, filename);
+    setExportedPreview(null);
+    showToast('Đã tải ảnh PNG 2x!');
+  };
+
   const handleExportPng = async () => {
     const node = posterRef.current;
     if (!node || exporting) return;
@@ -1147,14 +1188,50 @@ export const App: React.FC = () => {
         },
       });
 
-      const link = document.createElement('a');
       const prefix =
         state.config.theme === 'game'
           ? 'valorant-collection'
           : `${(state.config.shopName || 'valorant').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-ms${state.config.msCode || 'showcase'}`;
-      link.download = `${prefix}-${state.config.theme}.png`;
-      link.href = dataUrl;
-      link.click();
+      const filename = `${prefix}-${state.config.theme}.png`;
+
+      const isMobileDevice =
+        isMobileViewport ||
+        /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+
+      if (isMobileDevice) {
+        const res = await fetch(dataUrl);
+        const blob = await res.blob();
+        const file = new File([blob], filename, { type: 'image/png' });
+
+        // Try opening native iOS / Android Share Sheet directly so user taps "Save Image" straight to Photos
+        if (
+          navigator.share &&
+          (!navigator.canShare || navigator.canShare({ files: [file] }))
+        ) {
+          try {
+            await navigator.share({ files: [file], title: filename });
+            showToast('Đã mở bảng lưu vào Album Ảnh!');
+            return;
+          } catch (shareErr) {
+            if (
+              shareErr instanceof DOMException &&
+              shareErr.name === 'AbortError'
+            ) {
+              return;
+            }
+            // If iOS timed out the user gesture during rendering, open crisp 1-tap preview modal
+            setExportedPreview({ dataUrl, file, filename });
+            return;
+          }
+        }
+
+        // Fallback on mobile browsers without Web Share files: open preview modal (long-press -> Save to Photos)
+        setExportedPreview({ dataUrl, file, filename });
+        return;
+      }
+
+      // Desktop PC: instant file download
+      triggerDirectDownload(dataUrl, filename);
       showToast('Đã xuất ảnh PNG 2x sắc nét!');
     } catch (err) {
       console.error('Export PNG failed:', err);
@@ -1522,6 +1599,65 @@ export const App: React.FC = () => {
             >
               Đã hiểu
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Export Preview & 1-Tap Save to Photos Modal */}
+      {exportedPreview && (
+        <div
+          className="install-modal-backdrop"
+          onClick={() => setExportedPreview(null)}
+        >
+          <div
+            className="install-modal export-preview-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="export-preview-head">
+              <strong>Ảnh đã sẵn sàng lưu vào Album!</strong>
+              <button
+                type="button"
+                className="btn-icon"
+                onClick={() => setExportedPreview(null)}
+              >
+                ×
+              </button>
+            </div>
+            <div className="export-preview-img-wrap">
+              <img src={exportedPreview.dataUrl} alt={exportedPreview.filename} />
+            </div>
+            <div className="export-preview-tip">
+              Bấm <strong>Lưu vào Album Ảnh</strong> bên dưới (hoặc nhấn giữ trực tiếp vào ảnh → <em>Lưu vào Ảnh</em>).
+            </div>
+            <div className="btn-row">
+              <button
+                type="button"
+                className="export-btn full-btn"
+                onClick={() =>
+                  handleShareExportedFile(
+                    exportedPreview.file,
+                    exportedPreview.filename,
+                    exportedPreview.dataUrl
+                  )
+                }
+              >
+                <Download size={15} /> Lưu vào Album Ảnh / Chia sẻ
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => {
+                  triggerDirectDownload(
+                    exportedPreview.dataUrl,
+                    exportedPreview.filename
+                  );
+                  setExportedPreview(null);
+                  showToast('Đã tải file PNG!');
+                }}
+              >
+                Tải file
+              </button>
+            </div>
           </div>
         </div>
       )}
