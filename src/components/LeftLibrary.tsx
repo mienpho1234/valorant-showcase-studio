@@ -19,6 +19,13 @@ interface LeftLibraryProps {
   onQuickAssignSkin: (skin: SkinItem) => void;
   onQuickAssignCard: (card: PlayerCardItem) => void;
   onQuickAssignSpray: (spray: SprayItem) => void;
+  onTouchStartItem: (
+    e: React.TouchEvent,
+    payload: DragPayload,
+    label: string,
+    imageUrl: string
+  ) => void;
+  wasJustDragged: () => boolean;
 }
 
 type LibraryMode = 'skins' | 'cards' | 'sprays';
@@ -57,6 +64,8 @@ export const LeftLibrary: React.FC<LeftLibraryProps> = ({
   onQuickAssignSkin,
   onQuickAssignCard,
   onQuickAssignSpray,
+  onTouchStartItem,
+  wasJustDragged,
 }) => {
   const [mode, setMode] = useState<LibraryMode>('skins');
   const [query, setQuery] = useState('');
@@ -227,8 +236,14 @@ export const LeftLibrary: React.FC<LeftLibraryProps> = ({
                   className="skin-card"
                   draggable
                   onDragStart={(e) => handleDragStart(e, { type: 'skin', skin })}
-                  onClick={() => onQuickAssignSkin(skin)}
-                  title={`${skin.displayName} — Kéo thả vào ô hoặc bấm để lắp nhanh`}
+                  onTouchStart={(e) =>
+                    onTouchStartItem(e, { type: 'skin', skin }, skin.displayName, skin.imageUrl)
+                  }
+                  onClick={() => {
+                    if (wasJustDragged()) return;
+                    onQuickAssignSkin(skin);
+                  }}
+                  title={`${skin.displayName} — Giữ để kéo thả hoặc chạm để lắp nhanh`}
                 >
                   <div className="skin-card-top">
                     <span className="skin-weapon-tag">{skin.weaponName}</span>
@@ -281,8 +296,14 @@ export const LeftLibrary: React.FC<LeftLibraryProps> = ({
                   className="banner-card"
                   draggable
                   onDragStart={(e) => handleDragStart(e, { type: 'card', card })}
-                  onClick={() => onQuickAssignCard(card)}
-                  title={`${card.displayName} — Kéo vào cột Banner hoặc bấm để chọn`}
+                  onTouchStart={(e) =>
+                    onTouchStartItem(e, { type: 'card', card }, card.displayName, card.largeArt)
+                  }
+                  onClick={() => {
+                    if (wasJustDragged()) return;
+                    onQuickAssignCard(card);
+                  }}
+                  title={`${card.displayName} — Giữ để kéo vào cột Banner hoặc chạm để chọn`}
                 >
                   <img
                     src={card.largeArt}
@@ -314,8 +335,14 @@ export const LeftLibrary: React.FC<LeftLibraryProps> = ({
                   className="spray-card"
                   draggable
                   onDragStart={(e) => handleDragStart(e, { type: 'spray', spray })}
-                  onClick={() => onQuickAssignSpray(spray)}
-                  title={`${spray.displayName} — Kéo vào vòng Expressions hoặc bấm để thêm`}
+                  onTouchStart={(e) =>
+                    onTouchStartItem(e, { type: 'spray', spray }, spray.displayName, spray.imageUrl)
+                  }
+                  onClick={() => {
+                    if (wasJustDragged()) return;
+                    onQuickAssignSpray(spray);
+                  }}
+                  title={`${spray.displayName} — Giữ để kéo vào vòng Expressions hoặc chạm để thêm`}
                 >
                   <img
                     src={spray.imageUrl}
@@ -340,7 +367,7 @@ export const LeftLibrary: React.FC<LeftLibraryProps> = ({
       </div>
 
       <div className="library-footer-tip">
-        <strong>Mẹo:</strong> Kéo thả skin vào bất kỳ ô nào trên khung, hoặc bấm trực tiếp để lắp nhanh.
+        <strong>Mẹo điện thoại:</strong> Giữ ~0.3s để kéo thả skin vào bất kỳ ô nào, hoặc chạm nhanh để lắp ngay.
       </div>
     </aside>
   );

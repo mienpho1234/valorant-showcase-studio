@@ -2279,3 +2279,259 @@ textarea {
 .spin {
   animation: spin 0.9s linear infinite;
 }
+
+/* ===========================
+   MOBILE LANDSCAPE & PWA STYLES
+   =========================== */
+.app-logo-img {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 70, 85, 0.45);
+}
+
+.toolbar-btn.install-btn {
+  background: rgba(255, 70, 85, 0.18);
+  border-color: rgba(255, 70, 85, 0.55);
+  color: #ffb3ba;
+}
+
+.toolbar-btn.install-btn:hover {
+  background: rgba(255, 70, 85, 0.32);
+}
+
+/* Mobile landscape compact shell */
+.studio-shell.is-mobile {
+  height: 100dvh;
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+.studio-shell.is-mobile .topbar {
+  height: 44px;
+  padding: 0 8px;
+  gap: 6px;
+}
+
+.studio-shell.is-mobile .app-subtitle {
+  display: none;
+}
+
+.studio-shell.is-mobile .app-title {
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.studio-shell.is-mobile .toolbar-btn {
+  padding: 5px 8px;
+  font-size: 11px;
+  gap: 4px;
+}
+
+.studio-shell.is-mobile .export-btn {
+  padding: 5px 10px;
+  font-size: 11.5px;
+}
+
+.studio-shell.is-mobile .zoom-readout {
+  font-size: 11px;
+  min-width: 34px;
+}
+
+.studio-shell.is-mobile .workspace-body {
+  position: relative;
+}
+
+.studio-shell.is-mobile .center-viewport {
+  padding: 8px 10px 44px;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Floating slide-over drawers on mobile landscape so canvas stays huge */
+.sidebar-slot.mobile-drawer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 40;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.78);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.sidebar-slot.left.mobile-drawer {
+  left: 0;
+}
+
+.sidebar-slot.right.mobile-drawer {
+  right: 0;
+}
+
+/* While touch-dragging a skin out of a mobile drawer, fade it aside so user sees the entire grid! */
+.sidebar-slot.mobile-drawer.drag-ghost-passthrough {
+  opacity: 0.08;
+  pointer-events: none;
+}
+
+@media (max-width: 780px) {
+  .hide-on-xs {
+    display: none !important;
+  }
+}
+
+/* Prevent iOS callout menu on long-press drag */
+.skin-card,
+.banner-card,
+.spray-card,
+.weapon-slot,
+.extra-strip-item {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Floating Touch Drag Ghost */
+.touch-drag-ghost {
+  position: fixed;
+  transform: translate(-50%, -85%);
+  pointer-events: none;
+  z-index: 9999;
+  background: rgba(18, 22, 36, 0.94);
+  border: 2px solid #a855f7;
+  border-radius: 10px;
+  padding: 6px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.75), 0 0 18px rgba(168, 85, 247, 0.55);
+  min-width: 112px;
+  max-width: 170px;
+}
+
+.touch-drag-ghost img {
+  max-width: 140px;
+  max-height: 54px;
+  object-fit: contain;
+}
+
+.touch-drag-ghost span {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 150px;
+}
+
+/* Portrait Rotate Prompt */
+.rotate-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(9, 11, 18, 0.94);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.rotate-card {
+  background: #141826;
+  border: 1px solid rgba(255, 70, 85, 0.4);
+  border-radius: 16px;
+  padding: 24px 20px;
+  max-width: 320px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+}
+
+.rotate-logo {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(255, 70, 85, 0.5);
+}
+
+.rotate-icon {
+  color: #ff4655;
+}
+
+.rotate-card h3 {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.rotate-card p {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+/* PWA Install Guide Modal */
+.install-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 220;
+  background: rgba(5, 7, 12, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.install-modal {
+  background: #151927;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  padding: 18px;
+  max-width: 380px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.75);
+}
+
+.install-modal-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.install-modal-head img {
+  width: 46px;
+  height: 46px;
+  border-radius: 11px;
+}
+
+.install-modal-head h3 {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.install-modal-head span {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.install-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #d8dfef;
+}
+
+.export-btn.full-btn {
+  width: 100%;
+  justify-content: center;
+  padding: 9px 14px;
+}

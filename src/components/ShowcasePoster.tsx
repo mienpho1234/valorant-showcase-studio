@@ -58,6 +58,13 @@ interface ShowcasePosterProps {
   onDropExpression: (index: number, payload: DragPayload) => void;
   onClearExpression: (index: number) => void;
   computedSummary: string;
+  touchHoverTargetId: string | null;
+  onTouchStartItem: (
+    e: React.TouchEvent,
+    payload: DragPayload,
+    label: string,
+    imageUrl: string
+  ) => void;
 }
 
 const COLUMN_LAYOUT = [
@@ -155,6 +162,8 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
   onDropExpression,
   onClearExpression,
   computedSummary,
+  touchHoverTargetId,
+  onTouchStartItem,
 }) => {
   const { config, slots, miniSlots, extraSections, playerCard, expressions } = state;
   const [dragOverId, setDragOverId] = useState<string | null>(null);
@@ -231,7 +240,8 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
     const minis = miniSlots[weaponKey] || [];
     const isSelected =
       selectedTarget?.kind === 'main' && selectedTarget.slotId === weaponKey;
-    const isOver = dragOverId === `main:${weaponKey}`;
+    const isOver =
+      dragOverId === `main:${weaponKey}` || touchHoverTargetId === `main:${weaponKey}`;
     const defaultIcon = catalog?.defaultWeaponIcons[weaponKey];
     const fallbackLabel = isGameTheme
       ? WEAPON_LABEL_EN[weaponKey] || weaponKey.toUpperCase()
@@ -245,6 +255,7 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
     return (
       <div
         key={weaponKey}
+        data-drop-target={`main:${weaponKey}`}
         className={[
           'weapon-slot',
           assignment ? 'filled' : 'empty',
@@ -276,6 +287,16 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
         draggable={Boolean(assignment)}
         onDragStart={(e) => {
           if (assignment) handleMainDragStart(e, weaponKey, assignment);
+        }}
+        onTouchStart={(e) => {
+          if (assignment) {
+            onTouchStartItem(
+              e,
+              { type: 'slot-move', fromSlotId: weaponKey, assignment },
+              assignment.skinName,
+              assignment.imageUrl
+            );
+          }
         }}
       >
         {assignment ? (
@@ -334,11 +355,13 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
                 selectedTarget?.kind === 'mini' &&
                 selectedTarget.slotId === weaponKey &&
                 selectedTarget.miniIndex === mIdx;
-              const isMiniOver = dragOverId === miniDragKey;
+              const isMiniOver =
+                dragOverId === miniDragKey || touchHoverTargetId === miniDragKey;
 
               return (
                 <div
                   key={mIdx}
+                  data-drop-target={miniDragKey}
                   data-export-hide={!mini ? 'true' : undefined}
                   className={[
                     'mini-sub-slot',
@@ -446,7 +469,8 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
 
   const renderExtraSection = (section: ExtraSection) => {
     const filledCount = section.slots.filter(Boolean).length;
-    const isSecDragOver = dragOverId === `sec:${section.id}`;
+    const isSecDragOver =
+      dragOverId === `sec:${section.id}` || touchHoverTargetId === `sec:${section.id}`;
     const itemScale = section.itemScale ?? 100;
     const sectionRotation = section.rotation ?? 0;
     const rowHeight = section.rowHeight ?? 104;
@@ -454,6 +478,7 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
     return (
       <div
         key={section.id}
+        data-drop-target={`sec:${section.id}`}
         className={`extra-strip-wrapper ${isSecDragOver ? 'drag-over-strip' : ''}`}
         onDragOver={(e) => {
           e.preventDefault();
@@ -600,7 +625,8 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
         >
           {section.slots.map((assignment, idx) => {
             const targetKey = `extra:${section.id}:${idx}`;
-            const isOver = dragOverId === targetKey;
+            const isOver =
+              dragOverId === targetKey || touchHoverTargetId === targetKey;
             const isSelected =
               selectedTarget?.kind === 'extra' &&
               selectedTarget.sectionId === section.id &&
@@ -612,6 +638,7 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
             return (
               <div
                 key={idx}
+                data-drop-target={targetKey}
                 data-export-hide={!assignment ? 'true' : undefined}
                 className={[
                   'extra-strip-item',
@@ -650,6 +677,21 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
                 draggable={Boolean(assignment)}
                 onDragStart={(e) => {
                   if (assignment) handleExtraDragStart(e, section.id, idx, assignment);
+                }}
+                onTouchStart={(e) => {
+                  if (assignment) {
+                    onTouchStartItem(
+                      e,
+                      {
+                        type: 'extra-move',
+                        sectionId: section.id,
+                        slotIndex: idx,
+                        assignment,
+                      },
+                      assignment.skinName,
+                      assignment.imageUrl
+                    );
+                  }
                 }}
               >
                 {assignment ? (
@@ -822,8 +864,11 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
                       {isGameTheme ? 'PLAYER CARDS' : 'THẺ NGƯỜI CHƠI'}
                     </div>
                     <div
+                      data-drop-target="card"
                       className={`player-card-slot ${
-                        dragOverId === 'player-card' ? 'drag-over' : ''
+                        dragOverId === 'player-card' || touchHoverTargetId === 'card'
+                          ? 'drag-over'
+                          : ''
                       }`}
                       onDragOver={(e) => {
                         e.preventDefault();
@@ -879,8 +924,11 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
                           return (
                             <div
                               key={i}
+                              data-drop-target={key}
                               className={`expr-slot expr-pos-${i} ${
-                                dragOverId === key ? 'drag-over' : ''
+                                dragOverId === key || touchHoverTargetId === key
+                                  ? 'drag-over'
+                                  : ''
                               }`}
                               onDragOver={(e) => {
                                 e.preventDefault();

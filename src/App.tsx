@@ -13,6 +13,8 @@ import {
   Loader2,
   PanelLeft,
   PanelRight,
+  Smartphone,
+  RotateCw,
 } from 'lucide-react';
 import {
   createInitialState,
@@ -32,8 +34,14 @@ import { fetchValorantCatalog } from './services/valorantApi';
 import { LeftLibrary } from './components/LeftLibrary';
 import { SelectedTarget, ShowcasePoster } from './components/ShowcasePoster';
 import { RightInspector } from './components/RightInspector';
+import { useTouchDrag } from './hooks/useTouchDrag';
 
-const STORAGE_KEY = 'valorant_showcase_studio_v1';
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
+const STORAGE_KEY = 'valo_edit_tool_mobile_v1';
 
 function skinToAssignment(skin: SkinItem): SlotAssignment {
   return {
@@ -110,19 +118,129 @@ export const App: React.FC = () => {
 
   const [activeWeaponTab, setActiveWeaponTab] = useState<string>('vandal');
   const [selectedTarget, setSelectedTarget] = useState<SelectedTarget | null>(null);
-  const [zoom, setZoom] = useState<number>(0.88);
+
+  const isCompactScreen = () =>
+    typeof window !== 'undefined' && window.innerWidth <= 1024;
+
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    isCompactScreen()
+  );
+  const [isPortraitMobile, setIsPortraitMobile] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? window.innerHeight > window.innerWidth && window.innerWidth < 768
+      : false
+  );
+  const [dismissPortraitTip, setDismissPortraitTip] = useState(false);
+
+  // PWA Install Prompt
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(
+    null
+  );
+  const [isStandalone, setIsStandalone] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia('(display-mode: standalone)').matches ||
+        (window.navigator as unknown as { standalone?: boolean }).standalone === true
+      : false
+  );
+  const [showIosInstallHelp, setShowIosInstallHelp] = useState(false);
+
+  // Resizable & collapsible Left/Right sidebars (mobile starts compact & clean!)
+  const [showLeftPanel, setShowLeftPanel] = useState<boolean>(() => !isCompactScreen());
+  const [showRightPanel, setShowRightPanel] = useState<boolean>(() => !isCompactScreen());
+  const [leftWidth, setLeftWidth] = useState<number>(() =>
+    isCompactScreen() ? 236 : 292
+  );
+  const [rightWidth, setRightWidth] = useState<number>(() =>
+    isCompactScreen() ? 248 : 296
+  );
+  const [resizingSide, setResizingSide] = useState<'left' | 'right' | null>(null);
+
+  const [zoom, setZoom] = useState<number>(() => {
+    if (typeof window === 'undefined') return 0.88;
+    if (window.innerWidth <= 1024) {
+      return Math.max(0.32, Math.min(0.85, +((window.innerWidth - 28) / 1210).toFixed(2)));
+    }
+    return 0.88;
+  });
   const [exporting, setExporting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
-  // Resizable & collapsible Left/Right sidebars
-  const [showLeftPanel, setShowLeftPanel] = useState(true);
-  const [showRightPanel, setShowRightPanel] = useState(true);
-  const [leftWidth, setLeftWidth] = useState(292);
-  const [rightWidth, setRightWidth] = useState(296);
-  const [resizingSide, setResizingSide] = useState<'left' | 'right' | null>(null);
-
   const posterRef = useRef<HTMLDivElement | null>(null);
+  const viewportRef = useRef<HTMLElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const computeFitZoom = useCallback(() => {
+    const posterWidth = state.config.theme === 'game' ? 1180 : 1260;
+    const availW = viewportRef.current
+      ? viewportRef.current.clientWidth - 24
+      : window.innerWidth - 28;
+    const availH = viewportRef.current
+      ? viewportRef.current.clientHeight - 24
+      : window.innerHeight - 64;
+    const fitByW = availW / posterWidth;
+    const fitByH = availH / 640;
+    const target = isCompactScreen() ? Math.min(fitByW, fitByH) : Math.min(0.95, fitByW);
+    return Math.max(0.28, Math.min(1.15, +target.toFixed(2)));
+  }, [state.config.theme]);
+
+  // Listen for viewport resize, orientation changes, and PWA install event
+  useEffect(() => {
+    const handleResize = () => {
+      const compact = isCompactScreen();
+      setIsMobileViewport(compact);
+      setIsPortraitMobile(
+        window.innerHeight > window.innerWidth && window.innerWidth < 768
+      );
+      if (compact) {
+        setZoom(computeFitZoom());
+      }
+    };
+
+    const handleBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+
+    const handleAppInstalled = () => {
+      setIsStandalone(true);
+      setInstallPrompt(null);
+    };
+
+    // Try locking landscape when running in fullscreen/installed PWA
+    try {
+      const ori = screen.orientation as unknown as {
+        lock?: (mode: string) => Promise<void>;
+      };
+      if (ori?.lock && isCompactScreen()) {
+        ori.lock('landscape').catch(() => {});
+      }
+    } catch {
+      // ignore if browser blocks orientation lock
+    }
+
+    window.addEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', handleResize);
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+    window.addEventListener('appinstalled', handleAppInstalled);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('orientationchange', handleResize);
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+      window.removeEventListener('appinstalled', handleAppInstalled);
+    };
+  }, [computeFitZoom]);
+
+  const handleInstallApp = async () => {
+    if (installPrompt) {
+      await installPrompt.prompt();
+      const choice = await installPrompt.userChoice;
+      if (choice.outcome === 'accepted') {
+        setInstallPrompt(null);
+      }
+    } else {
+      setShowIosInstallHelp(true);
+    }
+  };
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -768,6 +886,45 @@ export const App: React.FC = () => {
     [commitState]
   );
 
+  // Unified Touch Long-Press Drop dispatcher
+  const handleTouchDropTarget = useCallback(
+    (targetId: string, payload: DragPayload) => {
+      if (targetId.startsWith('main:')) {
+        const slotId = targetId.slice(5);
+        handleDropMainSlot(slotId, payload);
+      } else if (targetId.startsWith('mini:')) {
+        const parts = targetId.split(':');
+        if (parts.length === 3) {
+          handleDropMiniSlot(parts[1], Number(parts[2]), payload);
+        }
+      } else if (targetId.startsWith('extra:')) {
+        const parts = targetId.split(':');
+        if (parts.length === 3) {
+          handleDropExtraSlot(parts[1], Number(parts[2]), payload);
+        }
+      } else if (targetId.startsWith('sec:')) {
+        handleDropExtraSectionAppend(targetId.slice(4), payload);
+      } else if (targetId === 'card') {
+        handleDropPlayerCard(payload);
+      } else if (targetId.startsWith('expr:')) {
+        handleDropExpression(Number(targetId.slice(5)), payload);
+      }
+    },
+    [
+      handleDropMainSlot,
+      handleDropMiniSlot,
+      handleDropExtraSlot,
+      handleDropExtraSectionAppend,
+      handleDropPlayerCard,
+      handleDropExpression,
+    ]
+  );
+
+  const { activeDrag, startTouchCandidate, wasJustDragged } = useTouchDrag({
+    longPressMs: 260,
+    onDropTarget: handleTouchDropTarget,
+  });
+
   // Inspector actions for selected slot
   const handleChangeSlotChroma = useCallback(
     (target: SelectedTarget, chromaUuid: string, imageUrl: string) => {
@@ -983,14 +1140,18 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="studio-shell">
+    <div className={`studio-shell ${isMobileViewport ? 'is-mobile' : ''}`}>
       {/* Top Toolbar */}
       <header className="topbar">
         <div className="topbar-left">
-          <div className="app-logo">V</div>
-          <div>
-            <div className="app-title">Valorant Showcase Studio</div>
-            <div className="app-subtitle">ACCOUNT SHOWCASE • VALORANT-API</div>
+          <img
+            src="/app-icon.png"
+            alt="Valo edit tool"
+            className="app-logo-img"
+          />
+          <div className="app-brand-text">
+            <div className="app-title">Valo edit tool</div>
+            <div className="app-subtitle">MOBILE LANDSCAPE • VALORANT-API</div>
           </div>
 
           <div className="toolbar-divider" />
@@ -998,8 +1159,14 @@ export const App: React.FC = () => {
           <button
             type="button"
             className={`toolbar-btn ${showLeftPanel ? 'active-toggle' : ''}`}
-            onClick={() => setShowLeftPanel((v) => !v)}
-            title={showLeftPanel ? 'Ẩn thanh Thư viện bên trái' : 'Hiện thanh Thư viện bên trái'}
+            onClick={() => {
+              setShowLeftPanel((v) => {
+                const next = !v;
+                if (next && isMobileViewport) setShowRightPanel(false);
+                return next;
+              });
+            }}
+            title={showLeftPanel ? 'Ẩn thanh Thư viện' : 'Mở thanh Thư viện'}
           >
             <PanelLeft size={15} />
             <span>Thư viện</span>
@@ -1015,7 +1182,7 @@ export const App: React.FC = () => {
             title="Hoàn tác (Ctrl+Z)"
           >
             <Undo2 size={15} />
-            <span>Undo</span>
+            <span className="hide-on-xs">Undo</span>
           </button>
           <button
             type="button"
@@ -1025,7 +1192,7 @@ export const App: React.FC = () => {
             title="Làm lại (Ctrl+Shift+Z)"
           >
             <Redo2 size={15} />
-            <span>Redo</span>
+            <span className="hide-on-xs">Redo</span>
           </button>
 
           <div className="toolbar-divider" />
@@ -1033,7 +1200,7 @@ export const App: React.FC = () => {
           <button
             type="button"
             className="toolbar-btn icon-only"
-            onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.1).toFixed(2)))}
+            onClick={() => setZoom((z) => Math.max(0.28, +(z - 0.08).toFixed(2)))}
             title="Thu nhỏ"
           >
             <ZoomOut size={15} />
@@ -1042,7 +1209,7 @@ export const App: React.FC = () => {
           <button
             type="button"
             className="toolbar-btn icon-only"
-            onClick={() => setZoom((z) => Math.min(1.25, +(z + 0.1).toFixed(2)))}
+            onClick={() => setZoom((z) => Math.min(1.25, +(z + 0.08).toFixed(2)))}
             title="Phóng to"
           >
             <ZoomIn size={15} />
@@ -1050,8 +1217,8 @@ export const App: React.FC = () => {
           <button
             type="button"
             className="toolbar-btn icon-only"
-            onClick={() => setZoom(0.88)}
-            title="Vừa khung"
+            onClick={() => setZoom(computeFitZoom())}
+            title="Vừa màn hình"
           >
             <Maximize2 size={14} />
           </button>
@@ -1065,19 +1232,30 @@ export const App: React.FC = () => {
             hidden
             onChange={handleOpenJson}
           />
-          <button type="button" className="toolbar-btn" onClick={handleNewProject}>
+          {!isStandalone && (
+            <button
+              type="button"
+              className="toolbar-btn install-btn"
+              onClick={handleInstallApp}
+              title="Cài Valo edit tool ra màn hình chính điện thoại"
+            >
+              <Smartphone size={14} />
+              <span>Cài App</span>
+            </button>
+          )}
+          <button type="button" className="toolbar-btn hide-on-xs" onClick={handleNewProject}>
             <FilePlus2 size={15} />
             <span>Mới</span>
           </button>
           <button
             type="button"
-            className="toolbar-btn"
+            className="toolbar-btn hide-on-xs"
             onClick={() => fileInputRef.current?.click()}
           >
             <FolderOpen size={15} />
             <span>Mở</span>
           </button>
-          <button type="button" className="toolbar-btn" onClick={handleSaveJson}>
+          <button type="button" className="toolbar-btn hide-on-xs" onClick={handleSaveJson}>
             <Save size={15} />
             <span>Lưu</span>
           </button>
@@ -1092,7 +1270,7 @@ export const App: React.FC = () => {
             ) : (
               <Download size={15} />
             )}
-            <span>{exporting ? 'Đang xuất...' : 'Xuất PNG'}</span>
+            <span>{exporting ? 'Xuất...' : 'Xuất PNG'}</span>
           </button>
 
           <div className="toolbar-divider" />
@@ -1100,21 +1278,29 @@ export const App: React.FC = () => {
           <button
             type="button"
             className={`toolbar-btn ${showRightPanel ? 'active-toggle' : ''}`}
-            onClick={() => setShowRightPanel((v) => !v)}
-            title={showRightPanel ? 'Ẩn thanh Thuộc tính bên phải' : 'Hiện thanh Thuộc tính bên phải'}
+            onClick={() => {
+              setShowRightPanel((v) => {
+                const next = !v;
+                if (next && isMobileViewport) setShowLeftPanel(false);
+                return next;
+              });
+            }}
+            title={showRightPanel ? 'Ẩn thanh Thuộc tính' : 'Mở thanh Thuộc tính'}
           >
-            <span>Thuộc tính</span>
+            <span className="hide-on-xs">Thuộc tính</span>
             <PanelRight size={15} />
           </button>
         </div>
       </header>
 
-      {/* Main Resizable Flex Workspace */}
+      {/* Main Resizable / Mobile-Drawer Workspace */}
       <main className="workspace-body">
         {showLeftPanel && (
           <>
             <div
-              className="sidebar-slot left"
+              className={`sidebar-slot left ${
+                isMobileViewport ? 'mobile-drawer' : ''
+              } ${activeDrag && isMobileViewport ? 'drag-ghost-passthrough' : ''}`}
               style={{ width: `${leftWidth}px` }}
             >
               <LeftLibrary
@@ -1127,17 +1313,21 @@ export const App: React.FC = () => {
                 onQuickAssignSkin={handleQuickAssignSkin}
                 onQuickAssignCard={handleQuickAssignCard}
                 onQuickAssignSpray={handleQuickAssignSpray}
+                onTouchStartItem={startTouchCandidate}
+                wasJustDragged={wasJustDragged}
               />
             </div>
-            <div
-              className={`resize-handle ${resizingSide === 'left' ? 'active' : ''}`}
-              onMouseDown={() => setResizingSide('left')}
-              title="Kéo để thay đổi độ rộng thanh Thư viện"
-            />
+            {!isMobileViewport && (
+              <div
+                className={`resize-handle ${resizingSide === 'left' ? 'active' : ''}`}
+                onMouseDown={() => setResizingSide('left')}
+                title="Kéo để thay đổi độ rộng thanh Thư viện"
+              />
+            )}
           </>
         )}
 
-        <section className="center-viewport">
+        <section ref={viewportRef} className="center-viewport">
           <div
             className="zoom-container"
             style={{
@@ -1169,19 +1359,25 @@ export const App: React.FC = () => {
               onDropExpression={handleDropExpression}
               onClearExpression={handleClearExpression}
               computedSummary={computedSummary}
+              touchHoverTargetId={activeDrag?.hoverTargetId || null}
+              onTouchStartItem={startTouchCandidate}
             />
           </div>
         </section>
 
         {showRightPanel && (
           <>
+            {!isMobileViewport && (
+              <div
+                className={`resize-handle ${resizingSide === 'right' ? 'active' : ''}`}
+                onMouseDown={() => setResizingSide('right')}
+                title="Kéo để thay đổi độ rộng thanh Thuộc tính"
+              />
+            )}
             <div
-              className={`resize-handle ${resizingSide === 'right' ? 'active' : ''}`}
-              onMouseDown={() => setResizingSide('right')}
-              title="Kéo để thay đổi độ rộng thanh Thuộc tính"
-            />
-            <div
-              className="sidebar-slot right"
+              className={`sidebar-slot right ${
+                isMobileViewport ? 'mobile-drawer' : ''
+              } ${activeDrag && isMobileViewport ? 'drag-ghost-passthrough' : ''}`}
               style={{ width: `${rightWidth}px` }}
             >
               <RightInspector
@@ -1203,6 +1399,77 @@ export const App: React.FC = () => {
           </>
         )}
       </main>
+
+      {/* Floating Touch Long-Press Drag Ghost */}
+      {activeDrag && (
+        <div
+          className="touch-drag-ghost"
+          style={{
+            left: `${activeDrag.x}px`,
+            top: `${activeDrag.y}px`,
+          }}
+        >
+          <img src={activeDrag.imageUrl} alt={activeDrag.label} />
+          <span>{activeDrag.label}</span>
+        </div>
+      )}
+
+      {/* Portrait Rotate-to-Landscape Prompt */}
+      {isPortraitMobile && !dismissPortraitTip && (
+        <div className="rotate-overlay">
+          <div className="rotate-card">
+            <img src="/app-icon.png" alt="Valo edit tool" className="rotate-logo" />
+            <RotateCw size={34} className="rotate-icon" />
+            <h3>Xoay ngang điện thoại</h3>
+            <p>
+              <strong>Valo edit tool</strong> được tối ưu ở chế độ màn hình ngang để bạn
+              xem trọn khung súng và chạm giữ kéo thả dễ nhất.
+            </p>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => setDismissPortraitTip(true)}
+            >
+              Vẫn tiếp tục màn hình dọc
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* iOS / Manual PWA Install Guide Modal */}
+      {showIosInstallHelp && (
+        <div
+          className="install-modal-backdrop"
+          onClick={() => setShowIosInstallHelp(false)}
+        >
+          <div className="install-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="install-modal-head">
+              <img src="/app-icon.png" alt="Valo edit tool" />
+              <div>
+                <h3>Cài đặt Valo edit tool</h3>
+                <span>Mở toàn màn hình ngang như App riêng</span>
+              </div>
+            </div>
+            <div className="install-steps">
+              <p>
+                <strong>Trên iPhone (Safari):</strong> Bấm nút <strong>Chia sẻ (↑)</strong>{' '}
+                ở thanh dưới → chọn <strong>Thêm vào MH chính (Add to Home Screen)</strong>.
+              </p>
+              <p>
+                <strong>Trên Android (Chrome):</strong> Bấm dấu <strong>⋮</strong> góc trên
+                phải → chọn <strong>Cài đặt ứng dụng / Thêm vào màn hình chính</strong>.
+              </p>
+            </div>
+            <button
+              type="button"
+              className="export-btn full-btn"
+              onClick={() => setShowIosInstallHelp(false)}
+            >
+              Đã hiểu
+            </button>
+          </div>
+        </div>
+      )}
 
       {toast && <div className="studio-toast">{toast}</div>}
     </div>
