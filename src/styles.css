@@ -1239,11 +1239,12 @@ textarea {
   position: absolute;
   left: 7px;
   right: 26px;
-  bottom: 3px;
+  bottom: 4px;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 5px;
   overflow: hidden;
+  white-space: nowrap;
   pointer-events: none;
 }
 
@@ -1251,8 +1252,10 @@ textarea {
   font-family: 'Oswald', sans-serif;
   font-size: 9.5px;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  line-height: 1.15;
+  letter-spacing: 0.05em;
   color: rgba(255, 255, 255, 0.85);
+  white-space: nowrap;
   flex-shrink: 0;
 }
 
@@ -1262,10 +1265,12 @@ textarea {
 
 .slot-skin-sub {
   font-size: 9px;
+  line-height: 1.15;
   color: rgba(226, 232, 240, 0.72);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .slot-tier-badge {
@@ -2821,4 +2826,18 @@ textarea {
   font-size: 12px;
   color: var(--text-muted);
   text-align: center;
+}
+
+/* iOS WebKit SVG foreignObject export fix: prevent multi-shadow / inset glow bleed */
+.poster-root.is-exporting .weapon-slot.filled.highlighted {
+  box-shadow: 0 0 7px var(--theme-glow, rgba(192, 132, 252, 0.55)) !important;
+  isolation: isolate;
+}
+
+.poster-root.is-exporting .collection-frame {
+  box-shadow: none !important;
+}
+
+.poster-root.is-exporting .mini-sub-slot {
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.65) !important;
 }

@@ -1172,13 +1172,18 @@ export const App: React.FC = () => {
     setSelectedTarget(null);
 
     try {
-      await new Promise((r) => setTimeout(r, 80));
+      node.classList.add('is-exporting');
+      await new Promise((r) => setTimeout(r, 90));
 
-      const dataUrl = await toPng(node, {
+      const exportOptions = {
         pixelRatio: 2,
         cacheBust: true,
         backgroundColor: state.config.theme === 'game' ? '#152232' : '#0b0e14',
-        filter: (domNode) => {
+        style: {
+          transform: 'none',
+          margin: '0',
+        },
+        filter: (domNode: Node) => {
           if (domNode instanceof HTMLElement) {
             if (domNode.getAttribute('data-export-hide') === 'true') {
               return false;
@@ -1186,7 +1191,16 @@ export const App: React.FC = () => {
           }
           return true;
         },
-      });
+      };
+
+      const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+      if (isIOS) {
+        // Warm-up pass on iOS Safari so fonts & images settle cleanly in SVG foreignObject
+        await toPng(node, { ...exportOptions, pixelRatio: 1 }).catch(() => {});
+      }
+
+      const dataUrl = await toPng(node, exportOptions);
+      node.classList.remove('is-exporting');
 
       const prefix =
         state.config.theme === 'game'
@@ -1237,6 +1251,7 @@ export const App: React.FC = () => {
       console.error('Export PNG failed:', err);
       showToast('Xuất ảnh lỗi — kiểm tra kết nối mạng ảnh skin và thử lại.');
     } finally {
+      node.classList.remove('is-exporting');
       setExporting(false);
     }
   };
