@@ -1146,11 +1146,11 @@ export const App: React.FC = () => {
         <div className="topbar-left">
           <img
             src="/app-icon.png"
-            alt="Valo edit tool"
+            alt="Valorant Showcase Studio"
             className="app-logo-img"
           />
           <div className="app-brand-text">
-            <div className="app-title">Valo edit tool</div>
+            <div className="app-title">Valorant Showcase Studio</div>
             <div className="app-subtitle">MOBILE LANDSCAPE • VALORANT-API</div>
           </div>
 
@@ -1237,7 +1237,7 @@ export const App: React.FC = () => {
               type="button"
               className="toolbar-btn install-btn"
               onClick={handleInstallApp}
-              title="Cài Valo edit tool ra màn hình chính điện thoại"
+              title="Cài Valorant Showcase Studio ra màn hình chính điện thoại"
             >
               <Smartphone size={14} />
               <span>Cài App</span>
@@ -1418,11 +1418,11 @@ export const App: React.FC = () => {
       {isPortraitMobile && !dismissPortraitTip && (
         <div className="rotate-overlay">
           <div className="rotate-card">
-            <img src="/app-icon.png" alt="Valo edit tool" className="rotate-logo" />
+            <img src="/app-icon.png" alt="Valorant Showcase Studio" className="rotate-logo" />
             <RotateCw size={34} className="rotate-icon" />
             <h3>Xoay ngang điện thoại</h3>
             <p>
-              <strong>Valo edit tool</strong> được tối ưu ở chế độ màn hình ngang để bạn
+              <strong>Valorant Showcase Studio</strong> được tối ưu ở chế độ màn hình ngang để bạn
               xem trọn khung súng và chạm giữ kéo thả dễ nhất.
             </p>
             <button
@@ -1444,9 +1444,9 @@ export const App: React.FC = () => {
         >
           <div className="install-modal" onClick={(e) => e.stopPropagation()}>
             <div className="install-modal-head">
-              <img src="/app-icon.png" alt="Valo edit tool" />
+              <img src="/app-icon.png" alt="Valorant Showcase Studio" />
               <div>
-                <h3>Cài đặt Valo edit tool</h3>
+                <h3>Cài đặt Valorant Showcase Studio</h3>
                 <span>Mở toàn màn hình ngang như App riêng</span>
               </div>
             </div>

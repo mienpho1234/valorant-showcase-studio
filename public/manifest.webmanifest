@@ -1,6 +1,6 @@
 {
-  "name": "Valo edit tool",
-  "short_name": "Valo edit tool",
+  "name": "Valorant Showcase Studio",
+  "short_name": "Valorant Showcase Studio",
   "description": "Công cụ tạo ảnh kho đồ Valorant tối ưu cho điện thoại (xoay ngang, chạm giữ kéo thả)",
   "start_url": "/",
   "scope": "/",
