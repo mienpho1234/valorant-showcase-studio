@@ -249,36 +249,50 @@ export const App: React.FC = () => {
     }, 2600);
   }, []);
 
-  // Mouse drag handlers for resizing sidebars
+  // Mouse & Touch drag handlers for resizing sidebars (works on both PC and Phone!)
   useEffect(() => {
     if (!resizingSide) return;
 
-    const handleMouseMove = (e: MouseEvent) => {
+    const applyClientX = (clientX: number) => {
+      const maxMobileW = Math.floor(window.innerWidth * 0.78);
       if (resizingSide === 'left') {
-        const nextW = Math.min(480, Math.max(210, e.clientX));
-        setLeftWidth(nextW);
+        const minW = isMobileViewport ? 165 : 210;
+        const maxW = isMobileViewport ? Math.max(240, maxMobileW) : 480;
+        setLeftWidth(Math.min(maxW, Math.max(minW, clientX)));
       } else if (resizingSide === 'right') {
-        const nextW = Math.min(460, Math.max(220, window.innerWidth - e.clientX));
-        setRightWidth(nextW);
+        const minW = isMobileViewport ? 175 : 220;
+        const maxW = isMobileViewport ? Math.max(240, maxMobileW) : 460;
+        setRightWidth(Math.min(maxW, Math.max(minW, window.innerWidth - clientX)));
       }
     };
 
-    const handleMouseUp = () => {
-      setResizingSide(null);
+    const handleMouseMove = (e: MouseEvent) => applyClientX(e.clientX);
+    const handleTouchMove = (e: TouchEvent) => {
+      if (e.touches.length === 1) {
+        e.preventDefault();
+        applyClientX(e.touches[0].clientX);
+      }
     };
+    const handleEnd = () => setResizingSide(null);
 
     document.body.style.cursor = 'col-resize';
     document.body.style.userSelect = 'none';
     window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mouseup', handleMouseUp);
+    window.addEventListener('mouseup', handleEnd);
+    window.addEventListener('touchmove', handleTouchMove, { passive: false });
+    window.addEventListener('touchend', handleEnd);
+    window.addEventListener('touchcancel', handleEnd);
 
     return () => {
       document.body.style.cursor = '';
       document.body.style.userSelect = '';
       window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('mouseup', handleEnd);
+      window.removeEventListener('touchmove', handleTouchMove);
+      window.removeEventListener('touchend', handleEnd);
+      window.removeEventListener('touchcancel', handleEnd);
     };
-  }, [resizingSide]);
+  }, [resizingSide, isMobileViewport]);
 
   const loadCatalog = useCallback(() => {
     setLoading(true);
@@ -1316,6 +1330,21 @@ export const App: React.FC = () => {
                 onTouchStartItem={startTouchCandidate}
                 wasJustDragged={wasJustDragged}
               />
+              {isMobileViewport && (
+                <div
+                  className={`mobile-resize-handle right-edge ${
+                    resizingSide === 'left' ? 'active' : ''
+                  }`}
+                  onMouseDown={() => setResizingSide('left')}
+                  onTouchStart={(e) => {
+                    e.stopPropagation();
+                    setResizingSide('left');
+                  }}
+                  title="Kéo để chỉnh độ rộng Thư viện"
+                >
+                  <span className="resize-grip-pill" />
+                </div>
+              )}
             </div>
             {!isMobileViewport && (
               <div
@@ -1380,6 +1409,21 @@ export const App: React.FC = () => {
               } ${activeDrag && isMobileViewport ? 'drag-ghost-passthrough' : ''}`}
               style={{ width: `${rightWidth}px` }}
             >
+              {isMobileViewport && (
+                <div
+                  className={`mobile-resize-handle left-edge ${
+                    resizingSide === 'right' ? 'active' : ''
+                  }`}
+                  onMouseDown={() => setResizingSide('right')}
+                  onTouchStart={(e) => {
+                    e.stopPropagation();
+                    setResizingSide('right');
+                  }}
+                  title="Kéo để chỉnh độ rộng Thuộc tính"
+                >
+                  <span className="resize-grip-pill" />
+                </div>
+              )}
               <RightInspector
                 state={state}
                 catalog={catalog}
