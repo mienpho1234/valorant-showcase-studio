@@ -303,7 +303,7 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
               crossOrigin="anonymous"
             />
             <div className="slot-label-row">
-              <span className="slot-weapon-label">{displayLabel}</span>
+              <span className="slot-weapon-label">{displayLabel}&nbsp;&nbsp;</span>
               <span className="slot-skin-sub" title={assignment.skinName}>
                 {assignment.skinName}
               </span>

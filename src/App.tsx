@@ -1165,19 +1165,75 @@ export const App: React.FC = () => {
     showToast('Đã tải ảnh PNG 2x!');
   };
 
+  // Pre-inline & downscale all <img> inside poster to crisp local PNG data URLs
+  // so iOS Safari never drops huge 2048px Agent portraits (Raze/Fade) or external images during export!
+  const prepareImagesForExport = async (root: HTMLElement) => {
+    const imgs = Array.from(root.querySelectorAll('img'));
+    const restores: Array<{ img: HTMLImageElement; prevSrc: string }> = [];
+
+    await Promise.all(
+      imgs.map(async (img) => {
+        const prevSrc = img.getAttribute('src') || '';
+        if (!prevSrc || prevSrc.startsWith('data:')) return;
+        try {
+          if (!img.complete) {
+            await new Promise<void>((resolve) => {
+              const done = () => resolve();
+              img.addEventListener('load', done, { once: true });
+              img.addEventListener('error', done, { once: true });
+              window.setTimeout(done, 2500);
+            });
+          }
+          if (!img.naturalWidth || !img.naturalHeight) return;
+
+          const maxDim = img.classList.contains('brand-agent-art') ? 760 : 560;
+          const ratio = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+          const w = Math.max(1, Math.round(img.naturalWidth * ratio));
+          const h = Math.max(1, Math.round(img.naturalHeight * ratio));
+
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return;
+          ctx.drawImage(img, 0, 0, w, h);
+          const inlinedUrl = canvas.toDataURL('image/png');
+
+          restores.push({ img, prevSrc });
+          img.src = inlinedUrl;
+          if (typeof img.decode === 'function') {
+            await img.decode().catch(() => {});
+          }
+        } catch {
+          // If canvas is tainted or fails, keep original src
+        }
+      })
+    );
+
+    return () => {
+      for (const { img, prevSrc } of restores) {
+        img.src = prevSrc;
+      }
+    };
+  };
+
   const handleExportPng = async () => {
     const node = posterRef.current;
     if (!node || exporting) return;
     setExporting(true);
     setSelectedTarget(null);
 
+    let restoreImages: (() => void) | null = null;
     try {
       node.classList.add('is-exporting');
-      await new Promise((r) => setTimeout(r, 90));
+      await new Promise((r) => setTimeout(r, 70));
+      restoreImages = await prepareImagesForExport(node);
+      await new Promise((r) => setTimeout(r, 60));
 
       const exportOptions = {
         pixelRatio: 2,
         cacheBust: false,
+        skipAutoScale: true,
         backgroundColor: state.config.theme === 'game' ? '#152232' : '#0b0e14',
         style: {
           transform: 'none',
@@ -1195,11 +1251,14 @@ export const App: React.FC = () => {
 
       const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
       if (isIOS) {
-        // Warm-up pass on iOS Safari so fonts & images settle cleanly in SVG foreignObject
         await toPng(node, { ...exportOptions, pixelRatio: 1 }).catch(() => {});
       }
 
       const dataUrl = await toPng(node, exportOptions);
+      if (restoreImages) {
+        restoreImages();
+        restoreImages = null;
+      }
       node.classList.remove('is-exporting');
 
       const prefix =
@@ -1251,6 +1310,7 @@ export const App: React.FC = () => {
       console.error('Export PNG failed:', err);
       showToast('Xuất ảnh lỗi — kiểm tra kết nối mạng ảnh skin và thử lại.');
     } finally {
+      if (restoreImages) restoreImages();
       node.classList.remove('is-exporting');
       setExporting(false);
     }
