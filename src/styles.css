@@ -789,7 +789,7 @@ textarea {
     radial-gradient(circle at 86% 82%, var(--theme-glow), transparent 46%),
     radial-gradient(circle at 16% 14%, var(--theme-glow-soft), transparent 42%),
     linear-gradient(135deg, #101420 0%, #090b12 54%, var(--theme-bg-tint, #160e0d) 100%);
-  border: 2px solid var(--theme-border-soft);
+  border: 1px solid var(--theme-border-soft);
 }
 
 /* Decorative geometric slashes */
@@ -963,7 +963,7 @@ textarea {
   background: linear-gradient(180deg, #172030 0%, #111826 100%);
   border-radius: 14px;
   padding: 12px 14px 14px;
-  border: 3px solid var(--frame-border-top);
+  border: 1.5px solid var(--frame-border-top);
   box-shadow:
     0 0 24px rgba(0, 0, 0, 0.55),
     inset 0 0 0 1px rgba(255, 255, 255, 0.08);
@@ -1660,7 +1660,7 @@ textarea {
 
 .extra-strip-box {
   background: rgba(14, 21, 33, 0.85);
-  border: 1.5px solid var(--frame-border-top);
+  border: 1px solid var(--frame-border-top);
   border-radius: 8px;
   padding: 7px 12px;
   display: grid;
