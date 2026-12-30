@@ -199,10 +199,10 @@ export const DEFAULT_CONFIG: ShopConfig = {
   emptySlotMode: 'random',
   showBannerPanel: true,
   showTopStats: true,
-  vp: '119',
-  rp: '50',
-  kc: '7.448',
-  level: '124',
+  vp: '0',
+  rp: '0',
+  kc: '0',
+  level: '',
   accountName: 'FatStore#VNM',
 };
 

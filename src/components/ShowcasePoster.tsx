@@ -785,8 +785,9 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
               <div className="poster-gamestats-bar">
                 <div className="gamestats-left">
                   <span className="gamestats-play-badge">COLLECTION</span>
-                  <span className="gamestats-account">{config.accountName}</span>
-                  <span className="gamestats-level">LV {config.level}</span>
+                  {config.accountName && (
+                    <span className="gamestats-account">{config.accountName}</span>
+                  )}
                 </div>
                 <div className="gamestats-right">
                   <span className="currency-chip vp">VP {config.vp}</span>
@@ -802,9 +803,7 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
           <div className="ingame-subbar">
             <span className="ingame-collection-label">▸ COLLECTION</span>
             {config.accountName && (
-              <span className="ingame-account-pill">
-                {config.accountName} • LV {config.level}
-              </span>
+              <span className="ingame-account-pill">{config.accountName}</span>
             )}
           </div>
         )}

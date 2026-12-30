@@ -86,8 +86,19 @@ function loadSavedState(): ProjectState {
     if (!raw) return createInitialState();
     const parsed = JSON.parse(raw) as Partial<ProjectState>;
     const initial = createInitialState();
+    const mergedConfig = { ...initial.config, ...(parsed.config || {}) };
+    // Reset old default sample currency numbers to 0 automatically
+    if (
+      mergedConfig.vp === '119' &&
+      mergedConfig.rp === '50' &&
+      mergedConfig.kc === '7.448'
+    ) {
+      mergedConfig.vp = '0';
+      mergedConfig.rp = '0';
+      mergedConfig.kc = '0';
+    }
     return {
-      config: { ...initial.config, ...(parsed.config || {}) },
+      config: mergedConfig,
       slots: { ...initial.slots, ...(parsed.slots || {}) },
       miniSlots:
         parsed.miniSlots && typeof parsed.miniSlots === 'object'

@@ -606,24 +606,14 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
 
         {(config.showTopStats || isGameTheme) && (
           <div className="stats-inputs">
-            <div className="field-row-2">
-              <div className="field-group">
-                <label className="field-label">Tên Acc (tuỳ chọn)</label>
-                <input
-                  type="text"
-                  value={config.accountName}
-                  onChange={(e) => onUpdateConfig({ accountName: e.target.value })}
-                  placeholder="Để trống nếu muốn ẩn"
-                />
-              </div>
-              <div className="field-group">
-                <label className="field-label">Level</label>
-                <input
-                  type="text"
-                  value={config.level}
-                  onChange={(e) => onUpdateConfig({ level: e.target.value })}
-                />
-              </div>
+            <div className="field-group">
+              <label className="field-label">Tên Acc (tuỳ chọn)</label>
+              <input
+                type="text"
+                value={config.accountName}
+                onChange={(e) => onUpdateConfig({ accountName: e.target.value })}
+                placeholder="Để trống nếu muốn ẩn"
+              />
             </div>
             {config.showTopStats && (
               <div className="field-row-3">
