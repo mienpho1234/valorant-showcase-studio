@@ -302,12 +302,12 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
               className="slot-skin-img"
               crossOrigin="anonymous"
             />
-            <div className="slot-label-row">
-              <span className="slot-weapon-label">{displayLabel}&nbsp;&nbsp;</span>
-              <span className="slot-skin-sub" title={assignment.skinName}>
-                {assignment.skinName}
-              </span>
-            </div>
+            <span className="slot-weapon-label">
+              {displayLabel.replace(/\s+/g, '\u00A0')}
+            </span>
+            <span className="slot-skin-sub" title={assignment.skinName}>
+              {assignment.skinName.replace(/\s+/g, '\u00A0')}
+            </span>
             {assignment.tierIcon && minis.length === 0 && (
               <img
                 src={assignment.tierIcon}
@@ -332,9 +332,9 @@ export const ShowcasePoster: React.FC<ShowcasePosterProps> = ({
                 <Shuffle size={19} strokeWidth={2.3} />
               </div>
             )}
-            <div className="slot-label-row">
-              <span className="slot-weapon-label muted">{displayLabel}</span>
-            </div>
+            <span className="slot-weapon-label muted">
+              {displayLabel.replace(/\s+/g, '\u00A0')}
+            </span>
           </>
         )}
 

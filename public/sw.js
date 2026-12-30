@@ -1,4 +1,4 @@
-const CACHE_NAME = 'valo-showcase-studio-v3';
+const CACHE_NAME = 'valo-showcase-studio-v4';
 const CORE_ASSETS = ['/', '/index.html', '/manifest.webmanifest', '/app-icon.png', '/zalo-qr.png'];
 
 self.addEventListener('install', (event) => {
