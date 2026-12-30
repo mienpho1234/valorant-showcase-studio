@@ -1013,24 +1013,35 @@ textarea {
 .gamestats-right {
   display: flex;
   align-items: center;
-  gap: 12px;
 }
 
 .gamestats-play-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   background: #ff4655;
-  color: #fff;
-  font-family: 'Oswald', sans-serif;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  padding: 2px 8px;
-  border-radius: 3px;
+  color: #ffffff;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.05em;
+  padding: 5px 10px;
+  margin-right: 10px;
+  border-radius: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .gamestats-account {
   font-size: 12.5px;
   font-weight: 700;
   color: #f1f5f9;
+  white-space: nowrap;
+}
+
+.currency-chip + .currency-chip {
+  margin-left: 8px;
 }
 
 .gamestats-level {
@@ -2844,6 +2855,23 @@ textarea {
 
 .poster-root.is-exporting .brand-agent-art {
   filter: none !important;
+}
+
+/* 2-pass layered canvas export classes so Agent portrait is drawn via native 2D Canvas on iOS */
+.poster-root.export-bg-only > *:not(.poster-bg-accents) {
+  visibility: hidden !important;
+}
+
+.poster-root.export-fg-only {
+  background: none !important;
+  background-image: none !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+
+.poster-root.export-fg-only > .poster-bg-accents,
+.poster-root.export-fg-only .brand-agent-art {
+  visibility: hidden !important;
 }
 
 .poster-root.is-exporting .collection-frame,

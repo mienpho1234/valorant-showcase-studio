@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { toPng } from 'html-to-image';
+import { toCanvas, toPng } from 'html-to-image';
 import {
   Download,
   FilePlus2,
@@ -1165,39 +1165,83 @@ export const App: React.FC = () => {
     showToast('Đã tải ảnh PNG 2x!');
   };
 
-  // Pre-inline & downscale all <img> inside poster to crisp local PNG data URLs
-  // so iOS Safari never drops huge 2048px Agent portraits (Raze/Fade) or external images during export!
+  // Fetch external image cleanly via CORS Blob -> HTMLImageElement (immune to iOS Safari cache tainting)
+  const loadCorsImage = async (url: string): Promise<HTMLImageElement | null> => {
+    if (!url) return null;
+    if (url.startsWith('data:')) {
+      return new Promise((resolve) => {
+        const im = new Image();
+        im.onload = () => resolve(im);
+        im.onerror = () => resolve(null);
+        im.src = url;
+      });
+    }
+    try {
+      const res = await fetch(url, { mode: 'cors' });
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      return await new Promise((resolve) => {
+        const im = new Image();
+        im.onload = () => {
+          URL.revokeObjectURL(objUrl);
+          resolve(im);
+        };
+        im.onerror = () => {
+          URL.revokeObjectURL(objUrl);
+          resolve(null);
+        };
+        im.src = objUrl;
+      });
+    } catch {
+      return null;
+    }
+  };
+
+  // Pre-inline & downscale <img> inside poster to crisp local PNG data URLs via CORS fetch
   const prepareImagesForExport = async (root: HTMLElement) => {
     const imgs = Array.from(root.querySelectorAll('img'));
     const restores: Array<{ img: HTMLImageElement; prevSrc: string }> = [];
 
     await Promise.all(
       imgs.map(async (img) => {
+        // Agent portrait is drawn directly onto master 2D canvas so we don't rely on iOS <foreignObject>
+        if (img.classList.contains('brand-agent-art')) return;
         const prevSrc = img.getAttribute('src') || '';
         if (!prevSrc || prevSrc.startsWith('data:')) return;
         try {
-          if (!img.complete) {
-            await new Promise<void>((resolve) => {
-              const done = () => resolve();
-              img.addEventListener('load', done, { once: true });
-              img.addEventListener('error', done, { once: true });
-              window.setTimeout(done, 2500);
-            });
+          let sourceImg: HTMLImageElement | null = img;
+          if (!img.complete || !img.naturalWidth) {
+            sourceImg = await loadCorsImage(prevSrc);
           }
-          if (!img.naturalWidth || !img.naturalHeight) return;
+          if (!sourceImg || !sourceImg.naturalWidth || !sourceImg.naturalHeight) return;
 
-          const maxDim = img.classList.contains('brand-agent-art') ? 760 : 560;
-          const ratio = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
-          const w = Math.max(1, Math.round(img.naturalWidth * ratio));
-          const h = Math.max(1, Math.round(img.naturalHeight * ratio));
+          const maxDim = 540;
+          const ratio = Math.min(
+            1,
+            maxDim / Math.max(sourceImg.naturalWidth, sourceImg.naturalHeight)
+          );
+          const w = Math.max(1, Math.round(sourceImg.naturalWidth * ratio));
+          const h = Math.max(1, Math.round(sourceImg.naturalHeight * ratio));
 
           const canvas = document.createElement('canvas');
           canvas.width = w;
           canvas.height = h;
           const ctx = canvas.getContext('2d');
           if (!ctx) return;
-          ctx.drawImage(img, 0, 0, w, h);
-          const inlinedUrl = canvas.toDataURL('image/png');
+
+          let inlinedUrl = '';
+          try {
+            ctx.drawImage(sourceImg, 0, 0, w, h);
+            inlinedUrl = canvas.toDataURL('image/png');
+          } catch {
+            // DOM img was tainted by non-CORS cache; re-fetch cleanly via CORS blob
+            const cleanImg = await loadCorsImage(prevSrc);
+            if (!cleanImg) return;
+            ctx.clearRect(0, 0, w, h);
+            ctx.drawImage(cleanImg, 0, 0, w, h);
+            inlinedUrl = canvas.toDataURL('image/png');
+          }
 
           restores.push({ img, prevSrc });
           img.src = inlinedUrl;
@@ -1205,7 +1249,7 @@ export const App: React.FC = () => {
             await img.decode().catch(() => {});
           }
         } catch {
-          // If canvas is tainted or fails, keep original src
+          // keep original src on fallback
         }
       })
     );
@@ -1217,6 +1261,46 @@ export const App: React.FC = () => {
     };
   };
 
+  // Draw an image onto 2D canvas replicating `object-fit: cover; object-position: top center`
+  const drawCoverTopCenter = (
+    ctx: CanvasRenderingContext2D,
+    im: HTMLImageElement,
+    dx: number,
+    dy: number,
+    dw: number,
+    dh: number
+  ) => {
+    const iw = im.naturalWidth;
+    const ih = im.naturalHeight;
+    if (!iw || !ih || !dw || !dh) return;
+
+    const targetAspect = dw / dh;
+    const imgAspect = iw / ih;
+    let sx = 0;
+    let sy = 0;
+    let sw = iw;
+    let sh = ih;
+
+    if (imgAspect > targetAspect) {
+      sh = ih;
+      sw = ih * targetAspect;
+      sx = (iw - sw) / 2;
+      sy = 0;
+    } else {
+      sw = iw;
+      sh = iw / targetAspect;
+      sx = 0;
+      sy = 0;
+    }
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+    ctx.shadowBlur = 22;
+    ctx.shadowOffsetY = 10;
+    ctx.drawImage(im, sx, sy, sw, sh, dx, dy, dw, dh);
+    ctx.restore();
+  };
+
   const handleExportPng = async () => {
     const node = posterRef.current;
     if (!node || exporting) return;
@@ -1226,15 +1310,15 @@ export const App: React.FC = () => {
     let restoreImages: (() => void) | null = null;
     try {
       node.classList.add('is-exporting');
-      await new Promise((r) => setTimeout(r, 70));
-      restoreImages = await prepareImagesForExport(node);
       await new Promise((r) => setTimeout(r, 60));
+      restoreImages = await prepareImagesForExport(node);
+      await new Promise((r) => setTimeout(r, 50));
 
+      const ratio = 2;
       const exportOptions = {
-        pixelRatio: 2,
+        pixelRatio: ratio,
         cacheBust: false,
         skipAutoScale: true,
-        backgroundColor: state.config.theme === 'game' ? '#152232' : '#0b0e14',
         style: {
           transform: 'none',
           margin: '0',
@@ -1249,17 +1333,93 @@ export const App: React.FC = () => {
         },
       };
 
-      const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
-      if (isIOS) {
-        await toPng(node, { ...exportOptions, pixelRatio: 1 }).catch(() => {});
+      const agentDomImg =
+        state.config.theme !== 'game'
+          ? (node.querySelector('img.brand-agent-art') as HTMLImageElement | null)
+          : null;
+      const agentSrc = agentDomImg?.getAttribute('src') || '';
+
+      let dataUrl = '';
+
+      if (agentDomImg && agentSrc) {
+        // Measure exact unscaled coordinates of Raze/Fade relative to posterRoot
+        const posterRect = node.getBoundingClientRect();
+        const artRect = agentDomImg.getBoundingClientRect();
+        const unscaledW = node.offsetWidth || 1260;
+        const unscaledH = node.offsetHeight || 680;
+        const scaleX = posterRect.width > 0 ? unscaledW / posterRect.width : 1;
+        const scaleY = posterRect.height > 0 ? unscaledH / posterRect.height : 1;
+
+        const dx = (artRect.left - posterRect.left) * scaleX * ratio;
+        const dy = (artRect.top - posterRect.top) * scaleY * ratio;
+        const dw = artRect.width * scaleX * ratio;
+        const dh = artRect.height * scaleY * ratio;
+
+        // Fetch clean CORS Agent image in parallel
+        const cleanAgentImgPromise = loadCorsImage(agentSrc);
+
+        // Pass 1: Background + geometric slashes (ultra-fast, skips heavy grid children)
+        const bgCanvas = await toCanvas(node, {
+          ...exportOptions,
+          backgroundColor: '#0b0e14',
+          style: {
+            transform: 'none',
+            margin: '0',
+            width: `${unscaledW}px`,
+            height: `${unscaledH}px`,
+          },
+          filter: (domNode: Node) => {
+            if (domNode === node) return true;
+            if (domNode instanceof HTMLElement) {
+              return Boolean(domNode.closest('.poster-bg-accents'));
+            }
+            return false;
+          },
+        });
+
+        // Pass 2: Foreground UI (100% transparent poster root so Raze/Fade sits cleanly behind QR/Price/Title!)
+        node.classList.add('export-fg-only');
+        if (/iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+          await toCanvas(node, exportOptions).catch(() => {});
+        }
+        const fgCanvas = await toCanvas(node, exportOptions);
+        node.classList.remove('export-fg-only');
+
+        const cleanAgentImg = await cleanAgentImgPromise;
+
+        // Composite all 3 layers onto master 2x HTML5 Canvas!
+        const masterCanvas = document.createElement('canvas');
+        masterCanvas.width = unscaledW * ratio;
+        masterCanvas.height = unscaledH * ratio;
+        const masterCtx = masterCanvas.getContext('2d');
+        if (!masterCtx) {
+          throw new Error('Không thể khởi tạo Canvas xuất ảnh');
+        }
+
+        masterCtx.drawImage(bgCanvas, 0, 0, masterCanvas.width, masterCanvas.height);
+        if (cleanAgentImg) {
+          drawCoverTopCenter(masterCtx, cleanAgentImg, dx, dy, dw, dh);
+        }
+        masterCtx.drawImage(fgCanvas, 0, 0, masterCanvas.width, masterCanvas.height);
+
+        dataUrl = masterCanvas.toDataURL('image/png');
+      } else {
+        // In-Game theme (no right-sidebar Agent portrait)
+        const gameOpts = {
+          ...exportOptions,
+          backgroundColor: '#152232',
+        };
+        if (/iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+          await toPng(node, gameOpts).catch(() => {});
+        }
+        dataUrl = await toPng(node, gameOpts);
       }
 
-      const dataUrl = await toPng(node, exportOptions);
       if (restoreImages) {
         restoreImages();
         restoreImages = null;
       }
-      node.classList.remove('is-exporting');
+      node.classList.remove('is-exporting', 'export-bg-only', 'export-fg-only');
 
       const prefix =
         state.config.theme === 'game'
@@ -1311,7 +1471,7 @@ export const App: React.FC = () => {
       showToast('Xuất ảnh lỗi — kiểm tra kết nối mạng ảnh skin và thử lại.');
     } finally {
       if (restoreImages) restoreImages();
-      node.classList.remove('is-exporting');
+      node.classList.remove('is-exporting', 'export-bg-only', 'export-fg-only');
       setExporting(false);
     }
   };
