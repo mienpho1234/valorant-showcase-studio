@@ -631,19 +631,21 @@ textarea {
   user-select: none;
 }
 
-/* THEME: IN-GAME VALORANT COLLECTION */
+/* THEME: IN-GAME VALORANT COLLECTION (authentic cool slate-blue/teal in-game lighting) */
 .poster-root.theme-game {
   --theme-primary: #8b5cf6;
   --theme-secondary: #ff4655;
   --theme-glow: rgba(139, 92, 246, 0.35);
-  --frame-border-top: rgba(255, 255, 255, 0.14);
-  --frame-border-bottom: rgba(255, 255, 255, 0.08);
+  --frame-border-top: rgba(255, 255, 255, 0.16);
+  --frame-border-bottom: rgba(255, 255, 255, 0.09);
   width: 1180px;
   padding: 0 0 18px;
   background:
-    radial-gradient(circle at 50% 0%, rgba(45, 76, 112, 0.32), transparent 58%),
-    linear-gradient(180deg, #162130 0%, #101722 55%, #0d131c 100%);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+    radial-gradient(ellipse 70% 55% at 48% 68%, rgba(44, 108, 146, 0.34), transparent 72%),
+    radial-gradient(ellipse 55% 45% at 82% 85%, rgba(30, 96, 128, 0.28), transparent 68%),
+    radial-gradient(ellipse 50% 45% at 15% 22%, rgba(42, 74, 112, 0.24), transparent 65%),
+    linear-gradient(160deg, #1a2433 0%, #162232 45%, #122030 78%, #101b28 100%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 .poster-root.theme-game .collection-frame {
@@ -660,10 +662,10 @@ textarea {
 .poster-root.theme-game .weapon-slot {
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.05) 0%,
-    rgba(16, 24, 38, 0.72) 100%
+    rgba(255, 255, 255, 0.065) 0%,
+    rgba(24, 38, 56, 0.56) 100%
   );
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.16);
 }
 
 .poster-root.theme-game .weapon-slot.filled.highlighted {
@@ -1064,7 +1066,9 @@ textarea {
 /* Collection Frame */
 .collection-frame {
   flex: 1;
-  background: linear-gradient(180deg, #172030 0%, #111826 100%);
+  background:
+    radial-gradient(ellipse 68% 55% at 50% 65%, rgba(42, 102, 138, 0.28), transparent 72%),
+    linear-gradient(160deg, #1b2636 0%, #162334 52%, #132132 100%);
   border-radius: 14px;
   padding: 12px 14px 14px;
   border: 3px solid var(--frame-border-top);
@@ -1763,7 +1767,7 @@ textarea {
 }
 
 .extra-strip-box {
-  background: rgba(14, 21, 33, 0.85);
+  background: rgba(21, 34, 50, 0.78);
   border: 1.5px solid var(--frame-border-top);
   border-radius: 8px;
   padding: 7px 12px;

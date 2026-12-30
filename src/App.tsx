@@ -1136,7 +1136,7 @@ export const App: React.FC = () => {
       const dataUrl = await toPng(node, {
         pixelRatio: 2,
         cacheBust: true,
-        backgroundColor: state.config.theme === 'game' ? '#101722' : '#0b0e14',
+        backgroundColor: state.config.theme === 'game' ? '#152232' : '#0b0e14',
         filter: (domNode) => {
           if (domNode instanceof HTMLElement) {
             if (domNode.getAttribute('data-export-hide') === 'true') {
