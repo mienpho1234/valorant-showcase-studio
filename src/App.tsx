@@ -1177,7 +1177,7 @@ export const App: React.FC = () => {
 
       const exportOptions = {
         pixelRatio: 2,
-        cacheBust: true,
+        cacheBust: false,
         backgroundColor: state.config.theme === 'game' ? '#152232' : '#0b0e14',
         style: {
           transform: 'none',

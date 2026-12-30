@@ -967,25 +967,30 @@ textarea {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  padding: 0 250px 8px 34px;
+  gap: 16px;
+  padding: 0 246px 8px 28px;
 }
 
 .poster-shop-name {
   font-family: 'Chakra Petch', sans-serif;
-  font-size: 32px;
+  font-size: 30px;
   font-weight: 700;
   font-style: italic;
   letter-spacing: 0.02em;
   color: #ffffff;
+  white-space: nowrap;
+  flex-shrink: 0;
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.65);
 }
 
 .poster-tagline {
   font-family: 'Chakra Petch', sans-serif;
-  font-size: 26px;
+  font-size: 23px;
   font-weight: 700;
   font-style: italic;
   color: #f8fafc;
+  white-space: nowrap;
+  flex-shrink: 0;
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
 }
 
@@ -1242,7 +1247,6 @@ textarea {
   bottom: 4px;
   display: flex;
   align-items: center;
-  gap: 5px;
   overflow: hidden;
   white-space: nowrap;
   pointer-events: none;
@@ -1256,6 +1260,7 @@ textarea {
   letter-spacing: 0.05em;
   color: rgba(255, 255, 255, 0.85);
   white-space: nowrap;
+  margin-right: 6px;
   flex-shrink: 0;
 }
 
@@ -2828,16 +2833,16 @@ textarea {
   text-align: center;
 }
 
-/* iOS WebKit SVG foreignObject export fix: prevent multi-shadow / inset glow bleed */
+/* iOS WebKit SVG foreignObject export fix: remove blurred box-shadow completely during capture to eliminate right-shift bleed */
 .poster-root.is-exporting .weapon-slot.filled.highlighted {
-  box-shadow: 0 0 7px var(--theme-glow, rgba(192, 132, 252, 0.55)) !important;
-  isolation: isolate;
-}
-
-.poster-root.is-exporting .collection-frame {
   box-shadow: none !important;
+  outline: 2px solid var(--theme-glow-soft, rgba(192, 132, 252, 0.55)) !important;
+  outline-offset: 0px;
 }
 
+.poster-root.is-exporting .collection-frame,
+.poster-root.is-exporting .brand-qr-frame,
+.poster-root.is-exporting .price-main-box,
 .poster-root.is-exporting .mini-sub-slot {
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.65) !important;
+  box-shadow: none !important;
 }
